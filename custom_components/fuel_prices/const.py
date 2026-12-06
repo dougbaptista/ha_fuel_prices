@@ -17,7 +17,7 @@ DEFAULT_CITY: Final = "TUBARAO"
 
 BASE_URL: Final = (
     "https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/"
-    "precos/levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas"
+    "arquivos-precos/levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas"
 )
 
 # Hosts aceitos ao seguir o link extraído da página da ANP.
