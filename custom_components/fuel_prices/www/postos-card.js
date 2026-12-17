@@ -9,6 +9,9 @@
 //    onde você está até ele (posição do aparelho; sem permissão, a de casa).
 //  - O botão do Google Maps abre o trajeto no aplicativo.
 //  - Posto fora de qualquer zona ganha o botão "Criar zona" (só admin).
+//  - Preço de cada posto: vem sozinho da pesquisa semanal da ANP (marcado "ANP")
+//    quando o posto está ligado a um posto pesquisado; o que você informar à
+//    mão vale enquanto for mais novo que a pesquisa.
 //  - "resumo" mostra, abaixo dos postos, entidades que a integração trouxe
 //    (mínimo/média/máximo da ANP por combustível) em cards de acordeão.
 //
@@ -24,7 +27,7 @@
 //   resumo_title: Média da cidade (ANP)
 //   resumo: [sensor.preco_gasolina_comum_tubarao_medio, ...]
 
-const VERSAO = "1.6.0";
+const VERSAO = "1.7.0";
 
 const COMBUSTIVEIS = {
   gasolina_comum: { curto: "G. Comum", nome: "Gasolina comum", cor: "#f5a524" },
@@ -202,6 +205,9 @@ class PostosCard extends HTMLElement {
           dist: a.distance_km,
           precos: a.prices || {},
           atualizados: a.prices_updated || {},
+          fontes: a.prices_source || {},
+          anpCnpj: a.anp_cnpj || "",
+          anpAuto: a.anp_automatic === true,
         };
       });
   }
@@ -261,6 +267,11 @@ class PostosCard extends HTMLElement {
             <input class="j-preco" type="text" inputmode="decimal" autocomplete="off" placeholder="5,89" />
           </label>
           <div class="j-erro"></div>
+          <div class="j-anp">
+            <div class="j-anp-tit">Preço automático da ANP</div>
+            <select class="j-anp-sel" aria-label="Posto da pesquisa da ANP"></select>
+            <div class="j-anp-dica"></div>
+          </div>
           <div class="j-botoes">
             <button class="j-apagar">Apagar</button>
             <span></span>
@@ -329,6 +340,7 @@ class PostosCard extends HTMLElement {
       const b = ev.target.closest("button[data-fuel]");
       if (b) this._escolherFuel(b.dataset.fuel);
     });
+    root.querySelector(".j-anp-sel").addEventListener("change", (ev) => this._ligarAnp(ev.target.value));
     root.querySelector(".j-preco").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") this._salvar();
       if (ev.key === "Escape") this._fechar();
@@ -361,7 +373,8 @@ class PostosCard extends HTMLElement {
     } else {
       const principal = this._config.fuels[0];
       const comPreco = todos.filter((p) => p.precos[principal] != null);
-      const barato = comPreco.length ? comPreco.reduce((m, p) => (p.precos[principal] < m.precos[principal] ? p : m)) : null;
+      // "Mais barato" só quando há com o que comparar.
+      const barato = comPreco.length >= 2 ? comPreco.reduce((m, p) => (p.precos[principal] < m.precos[principal] ? p : m)) : null;
       const perto = todos.reduce((m, p) => ((p.dist ?? 1e9) < (m.dist ?? 1e9) ? p : m));
       lista.innerHTML = todos
         .slice(0, this._config.limit)
@@ -383,13 +396,15 @@ class PostosCard extends HTMLElement {
         const info = COMBUSTIVEIS[f];
         const v = p.precos[f];
         const dias = diasDesde(p.atualizados[f]);
-        const velho = dias != null && dias > this._config.max_age_days;
+        const anp = p.fontes[f] === "anp";
+        // A pesquisa da ANP é semanal: o prazo para "velho" é o dobro.
+        const velho = dias != null && dias > this._config.max_age_days * (anp ? 2 : 1);
         return `
           <button class="preco ${v == null ? "sem" : ""} ${velho ? "velho" : ""}" data-id="${esc(p.id)}" data-fuel="${f}"
                   title="${esc(info.nome)}: toque para informar o preço">
             <span class="rot" style="color:${info.cor}">${esc(info.curto)}</span>
             <span class="val">${v == null ? "+ preço" : brl(v)}</span>
-            <span class="idade">${v == null ? "" : idadeTexto(dias)}</span>
+            <span class="idade">${v == null ? "" : (anp ? "ANP · " : "") + idadeTexto(dias)}</span>
           </button>`;
       })
       .join("");
@@ -800,6 +815,63 @@ class PostosCard extends HTMLElement {
       .join("");
     root.querySelector(".fundo:not(.z)").hidden = false;
     this._escolherFuel(fuel);
+    this._carregarAnp(p);
+  }
+
+  // Lista os postos da pesquisa da ANP para o usuário ligar a este posto.
+  async _carregarAnp(p) {
+    const root = this.shadowRoot;
+    const sel = root.querySelector(".j-anp-sel");
+    const dica = root.querySelector(".j-anp-dica");
+    sel.innerHTML = "";
+    dica.textContent = "Carregando a lista da ANP…";
+    let lista = [];
+    try {
+      lista = await this._hass.callWS({ type: "fuel_prices/anp_stations" });
+    } catch (err) {
+      dica.textContent = "A lista da ANP não está disponível agora.";
+      return;
+    }
+    if (!this._edit || this._edit.id !== p.id) return;
+    if (!lista.length) {
+      dica.textContent = "A ANP ainda não carregou (ou não pesquisou postos neste município).";
+      sel.hidden = true;
+      return;
+    }
+    sel.hidden = false;
+    const resumo = (item) =>
+      ["gasolina_comum", "etanol", "diesel_s10"]
+        .filter((f) => item.prices[f] != null)
+        .map((f) => `${COMBUSTIVEIS[f].curto} ${Number(item.prices[f]).toFixed(2).replace(".", ",")}`)
+        .join(" · ");
+    sel.innerHTML =
+      `<option value="">Nenhum (só o preço informado à mão)</option>` +
+      lista
+        .map((item) => {
+          const outro = item.station_id && item.station_id !== p.id;
+          const livre = outro ? " — já ligado a outro posto" : "";
+          const preco = resumo(item);
+          return `<option value="${esc(item.cnpj)}" ${outro ? "disabled" : ""}>${esc(item.label)}${preco ? " (" + esc(preco) + ")" : ""}${livre}</option>`;
+        })
+        .join("");
+    sel.value = p.anpCnpj || "";
+    dica.textContent = p.anpCnpj
+      ? p.anpAuto
+        ? "Ligado sozinho pelo endereço e nome. Se estiver errado, escolha outro."
+        : "Ligado por você. A pesquisa da ANP atualiza toda semana."
+      : "Este posto ainda não está ligado a um posto pesquisado pela ANP.";
+  }
+
+  async _ligarAnp(cnpj) {
+    if (!this._edit) return;
+    const dica = this.shadowRoot.querySelector(".j-anp-dica");
+    try {
+      if (cnpj) await this._hass.callService("fuel_prices", "link_anp_station", { entity_id: this._edit.id, cnpj });
+      else await this._hass.callService("fuel_prices", "unlink_anp_station", { entity_id: this._edit.id });
+      dica.textContent = cnpj ? "Ligado. Os preços da ANP aparecem no card." : "Desligado da ANP.";
+    } catch (err) {
+      dica.textContent = err?.message || "Não foi possível ligar este posto.";
+    }
   }
 
   _escolherFuel(fuel) {
@@ -990,6 +1062,14 @@ PostosCard.estilo = `
     border: 1px solid color-mix(in srgb, var(--primary-text-color) 14%, transparent);
   }
   .j-erro { color: var(--error-color, #ef4444); font-size: 12px; min-height: 16px; margin: 6px 2px 0; }
+  .j-anp { margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
+  .j-anp-tit { font-size: 12px; font-weight: 600; color: var(--secondary-text-color); margin-bottom: 6px; }
+  .j-anp-sel {
+    width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 8px 10px; border-radius: 10px; outline: none;
+    color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color, #1c1c1c));
+    border: 1px solid color-mix(in srgb, var(--primary-text-color) 14%, transparent);
+  }
+  .j-anp-dica { font-size: 11.5px; color: var(--secondary-text-color); margin-top: 6px; min-height: 14px; }
   .j-botoes { display: flex; gap: 8px; margin-top: 8px; }
   .j-botoes span { flex: 1; }
   .j-botoes button {

@@ -111,6 +111,21 @@
         }
       }
     },
+    "link_anp_station": {
+      "name": "Ligar posto ao preço da ANP",
+      "description": "Faz o posto receber automaticamente o preço que a ANP pesquisou nele (atualizado toda semana).",
+      "fields": {
+        "entity_id": { "name": "Posto", "description": "Posto do mapa." },
+        "cnpj": { "name": "CNPJ do posto na ANP", "description": "Escolha pelo cartão de postos ou informe o CNPJ da pesquisa da ANP." }
+      }
+    },
+    "unlink_anp_station": {
+      "name": "Desligar posto do preço da ANP",
+      "description": "O posto deixa de receber o preço da ANP e só usa os preços informados à mão.",
+      "fields": {
+        "entity_id": { "name": "Postos", "description": "Posto(s) a desligar." }
+      }
+    },
     "clear_station_price": {
       "name": "Apagar preço do posto",
       "description": "Apaga o preço de um combustível (ou todos) de um posto.",

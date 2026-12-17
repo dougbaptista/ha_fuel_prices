@@ -176,6 +176,20 @@ Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou de
 
 ## Changelog
 
+### v1.7.0
+
+- **Preço de cada posto, automático.** A integração lê a pesquisa semanal da
+  ANP por posto (dados abertos, arquivos "últimas 4 semanas") do município
+  configurado e preenche os preços dos postos do mapa. Cada preço mostra a
+  origem ("ANP · há 5 d"). O que você informar à mão vale enquanto for mais
+  novo que a pesquisa.
+- A ANP pesquisa só uma amostra de postos (em Tubarão, 10). A ligação com os
+  postos do OpenStreetMap é feita sozinha apenas quando há certeza (nome,
+  rua e número batem); nos demais, escolha o posto da ANP na janela de preço
+  do cartão, uma única vez. Serviços `fuel_prices.link_anp_station` e
+  `fuel_prices.unlink_anp_station`.
+- Os arquivos (cerca de 11 MB) são baixados no máximo duas vezes por dia.
+
 ### v1.6.0
 
 - **Tocar no card destaca o posto no mapa da página e traça a rota** de onde

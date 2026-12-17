@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "fuel_prices"
-VERSION: Final = "1.6.0"
+VERSION: Final = "1.7.0"
 PLATFORMS: Final = ["sensor"]
 
 CONF_STATE: Final = "state"
@@ -131,10 +131,25 @@ NOMINATIM_DELAY: Final = 1.1
 # Endereços buscados por atualização; o resto fica para a próxima.
 NOMINATIM_MAX_PER_UPDATE: Final = 40
 
+# Preço por posto da pesquisa semanal da ANP (dados abertos, atualizados toda
+# semana). São ~11 MB: baixa no máximo duas vezes por dia.
+ANP_STATION_CSV_URLS: Final = (
+    "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/"
+    "shpc/qus/ultimas-4-semanas-gasolina-etanol.csv",
+    "https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/arquivos/"
+    "shpc/qus/ultimas-4-semanas-diesel-gnv.csv",
+)
+ANP_STATION_REFRESH: Final = timedelta(hours=12)
+ANP_STATION_TIMEOUT: Final = 240
+
 STORAGE_VERSION: Final = 1
 
 SERVICE_SET_STATION_PRICE: Final = "set_station_price"
 SERVICE_CLEAR_STATION_PRICE: Final = "clear_station_price"
+SERVICE_LINK_ANP_STATION: Final = "link_anp_station"
+SERVICE_UNLINK_ANP_STATION: Final = "unlink_anp_station"
+ATTR_CNPJ: Final = "cnpj"
+WS_ANP_STATIONS: Final = "fuel_prices/anp_stations"
 ATTR_FUEL: Final = "fuel"
 ATTR_PRICE: Final = "price"
 

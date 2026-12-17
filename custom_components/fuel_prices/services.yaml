@@ -31,6 +31,30 @@ set_station_price:
           mode: box
           unit_of_measurement: "R$"
 
+link_anp_station:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: fuel_prices
+          domain: sensor
+    cnpj:
+      required: true
+      example: "01.387.686/0016-64"
+      selector:
+        text:
+
+unlink_anp_station:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: fuel_prices
+          domain: sensor
+          multiple: true
+
 clear_station_price:
   fields:
     entity_id:

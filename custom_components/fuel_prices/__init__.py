@@ -15,6 +15,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    ATTR_CNPJ,
     ATTR_FUEL,
     ATTR_PRICE,
     CARD_URL,
@@ -25,9 +26,12 @@ from .const import (
     PLATFORMS,
     PRICE_TYPES,
     SERVICE_CLEAR_STATION_PRICE,
+    SERVICE_LINK_ANP_STATION,
     SERVICE_SET_STATION_PRICE,
+    SERVICE_UNLINK_ANP_STATION,
     STATION_FUELS,
     VERSION,
+    WS_ANP_STATIONS,
 )
 from .coordinator import FuelPriceCoordinator, selected_fuels
 from .parser import legacy_unique_ids, make_unique_id
@@ -55,6 +59,10 @@ SET_PRICE_SCHEMA = vol.Schema(
         vol.Required(ATTR_PRICE): vol.Any(vol.Coerce(float), cv.string),
     }
 )
+LINK_ANP_SCHEMA = vol.Schema(
+    {vol.Required("entity_id"): cv.entity_id, vol.Required(ATTR_CNPJ): cv.string}
+)
+UNLINK_ANP_SCHEMA = vol.Schema({vol.Required("entity_id"): cv.entity_ids})
 CLEAR_PRICE_SCHEMA = vol.Schema(
     {
         vol.Required("entity_id"): cv.entity_ids,
@@ -67,6 +75,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Registra os serviços e o cartão dos postos (uma vez por instância)."""
     hass.data.setdefault(DOMAIN, {})
     _async_register_services(hass)
+    _async_register_websocket(hass)
     await _async_register_card(hass)
     return True
 
@@ -134,12 +143,52 @@ def _async_register_services(hass: HomeAssistant) -> None:
         for coordinator, station_id in _station_targets(hass, call.data["entity_id"]):
             coordinator.async_clear_price(station_id, call.data.get(ATTR_FUEL))
 
+    async def link_anp(call: ServiceCall) -> None:
+        ((coordinator, station_id),) = _station_targets(hass, [call.data["entity_id"]])
+        try:
+            coordinator.async_link_anp(station_id, call.data[ATTR_CNPJ])
+        except ValueError as err:
+            raise ServiceValidationError(
+                f"O CNPJ {err} não está na pesquisa da ANP deste município."
+            ) from err
+
+    async def unlink_anp(call: ServiceCall) -> None:
+        for coordinator, station_id in _station_targets(hass, call.data["entity_id"]):
+            coordinator.async_unlink_anp(station_id)
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_LINK_ANP_STATION, link_anp, schema=LINK_ANP_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_UNLINK_ANP_STATION, unlink_anp, schema=UNLINK_ANP_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_SET_STATION_PRICE, set_price, schema=SET_PRICE_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_CLEAR_STATION_PRICE, clear_price, schema=CLEAR_PRICE_SCHEMA
     )
+
+
+@callback
+def _async_register_websocket(hass: HomeAssistant) -> None:
+    """Lista dos postos da pesquisa da ANP, para o cartão ligar cada um."""
+    try:
+        from homeassistant.components import websocket_api
+    except ImportError:  # testes / instalação mínima
+        return
+
+    @websocket_api.websocket_command({vol.Required("type"): WS_ANP_STATIONS})
+    @callback
+    def ws_anp_stations(hass: HomeAssistant, connection, msg) -> None:
+        seen: dict[str, dict] = {}
+        for key, value in hass.data.get(DOMAIN, {}).items():
+            if isinstance(value, StationCoordinator) and key.endswith("_stations"):
+                for item in value.anp_stations():
+                    seen.setdefault(item["cnpj"], item)
+        connection.send_result(msg["id"], list(seen.values()))
+
+    websocket_api.async_register_command(hass, ws_anp_stations)
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:

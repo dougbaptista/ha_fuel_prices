@@ -111,6 +111,21 @@
         }
       }
     },
+    "link_anp_station": {
+      "name": "Link station to ANP price",
+      "description": "Makes the station receive the price ANP surveyed there (updated weekly).",
+      "fields": {
+        "entity_id": { "name": "Station", "description": "Station on the map." },
+        "cnpj": { "name": "ANP station CNPJ", "description": "Pick it in the stations card or enter the CNPJ from the ANP survey." }
+      }
+    },
+    "unlink_anp_station": {
+      "name": "Unlink station from ANP price",
+      "description": "The station stops receiving the ANP price and only uses prices entered by hand.",
+      "fields": {
+        "entity_id": { "name": "Stations", "description": "Station(s) to unlink." }
+      }
+    },
     "clear_station_price": {
       "name": "Clear station price",
       "description": "Clears one fuel price (or all of them) from a station.",

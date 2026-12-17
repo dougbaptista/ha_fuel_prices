@@ -78,6 +78,7 @@ def _install_homeassistant_stubs() -> None:
         "homeassistant.helpers.config_validation",
         config_entry_only_config_schema=lambda domain: None,
         entity_ids=lambda value: value,
+        entity_id=lambda value: value,
         string=str,
     )
     module("homeassistant.helpers.storage", Store=stub_class("Store"))
