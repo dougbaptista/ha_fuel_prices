@@ -27,6 +27,7 @@ from .const import (
 from .coordinator import FuelPriceCoordinator, selected_fuels
 from .parser import make_unique_id
 from .station_coordinator import StationCoordinator
+from .stations import brand_initials
 
 
 async def async_setup_entry(
@@ -250,5 +251,8 @@ class StationSensor(CoordinatorEntity[StationCoordinator], SensorEntity):
             "main_fuel": self._main_fuel,
             "prices": {fuel: item["value"] for fuel, item in prices.items()},
             "prices_updated": {fuel: item["updated"] for fuel, item in prices.items()},
-            "map_label": _brl(main["value"] if main else None),
+            # Sem preço, o marcador mostra a sigla da bandeira em vez de "–".
+            "map_label": (
+                _brl(main["value"]) if main else brand_initials(station.get("brand"))
+            ),
         }

@@ -12,6 +12,7 @@ from custom_components.fuel_prices import sensor, station_coordinator
 from custom_components.fuel_prices.const import DOMAIN, STATION_FUELS
 from custom_components.fuel_prices.stations import (
     address_from_nominatim,
+    brand_initials,
     build_overpass_query,
     haversine_km,
     merge_address,
@@ -262,3 +263,18 @@ def test_card_ships_with_the_integration() -> None:
     assert "fuel_prices_station" in source
     # Nunca alert/confirm do navegador: a edição é por janela própria.
     assert "alert(" not in source and "confirm(" not in source
+
+
+def test_map_label_falls_back_to_brand_initials() -> None:
+    assert brand_initials("Ipiranga") == "I"
+    assert brand_initials("Shell Select") == "S"
+    assert brand_initials("Petrobras") == "BR"
+    assert brand_initials(None) == "BB"
+    assert brand_initials("Rede Furnas") == "RE"
+
+
+def test_card_has_show_on_map_button() -> None:
+    card = (COMPONENT_DIR / "www" / "postos-card.js").read_text(encoding="utf-8")
+    assert 'class="vermapa"' in card
+    assert "leafletMap" in card  # HA antigo (Leaflet)
+    assert "setView" in card  # HA 2026.12+ (MapLibre)

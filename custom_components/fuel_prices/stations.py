@@ -70,6 +70,29 @@ def normalize_brand(raw: str | None) -> str | None:
     return brand
 
 
+# Sigla curta da bandeira, a mesma do círculo no postos-card.
+BRAND_INITIALS = {
+    "shell": "S",
+    "raizen": "S",
+    "raízen": "S",
+    "ipiranga": "I",
+    "petrobras": "BR",
+    "ale": "ALE",
+    "texaco": "T",
+}
+
+
+def brand_initials(brand: str | None) -> str:
+    """Sigla para o marcador do mapa quando o posto ainda não tem preço."""
+    name = (brand or "").strip().lower()
+    if not name:
+        return "BB"  # bandeira branca
+    for key, initials in BRAND_INITIALS.items():
+        if name == key or name.startswith(key + " "):
+            return initials
+    return name[:2].upper()
+
+
 def station_name(tags: dict[str, str]) -> str:
     """Nome legível do posto, mesmo quando o OSM não tem a tag ``name``."""
     name = (tags.get("name") or "").strip()

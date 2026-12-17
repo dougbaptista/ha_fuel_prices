@@ -39,6 +39,15 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 CARD_FILE = Path(__file__).parent / "www" / "postos-card.js"
 
+
+def _card_mtime() -> int:
+    """Data de modificação do cartão, para furar o cache do navegador."""
+    try:
+        return int(CARD_FILE.stat().st_mtime)
+    except OSError:
+        return 0
+
+
 SET_PRICE_SCHEMA = vol.Schema(
     {
         vol.Required("entity_id"): cv.entity_ids,
@@ -75,7 +84,10 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(CARD_URL, str(CARD_FILE), False)]
         )
-        add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+        # A marca do arquivo entra no endereço: mudou o cartão, o navegador
+        # baixa de novo em vez de usar a cópia antiga do cache.
+        mtime = await hass.async_add_executor_job(_card_mtime)
+        add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}-{mtime}")
     except Exception:  # noqa: BLE001 - o cartão é opcional
         _LOGGER.warning("Não foi possível registrar o cartão dos postos", exc_info=True)
 

@@ -4,7 +4,8 @@
 // atributo fuel_prices_station), com bairro, nome, distância e o preço de cada
 // combustível. Marca o mais barato e o mais perto. Tocar num preço abre uma
 // janela para informar o valor (serviço fuel_prices.set_station_price); tocar
-// na distância abre a rota no Google Maps.
+// na distância abre a rota no Google Maps; o botão de mapa centraliza e destaca
+// o posto no cartão de mapa da mesma página.
 //
 // Configuração (tudo opcional):
 //   type: custom:postos-card
@@ -15,7 +16,7 @@
 //   entities: [sensor.posto_x, ...]   # em vez de achar todos sozinho
 //   max_age_days: 7        # preço mais velho que isso aparece apagado
 
-const VERSAO = "1.5.0";
+const VERSAO = "1.5.1";
 
 const COMBUSTIVEIS = {
   gasolina_comum: { curto: "G. Comum", nome: "Gasolina comum", cor: "#f5a524" },
@@ -211,6 +212,11 @@ class PostosCard extends HTMLElement {
         this._abrir(preco.dataset.id, preco.dataset.fuel);
         return;
       }
+      const mapa = ev.target.closest(".vermapa");
+      if (mapa) {
+        this._verNoMapa(mapa.dataset.id);
+        return;
+      }
       const nome = ev.target.closest(".info");
       if (nome) this._maisInfo(nome.dataset.id);
     });
@@ -290,6 +296,9 @@ class PostosCard extends HTMLElement {
             <div class="bairro">${esc(p.bairro)}</div>
             <div class="nome">${esc(p.nome)}</div>
           </div>
+          <button class="vermapa" data-id="${esc(p.id)}" title="Mostrar no mapa">
+            <ha-icon icon="mdi:map-search-outline"></ha-icon>
+          </button>
           <a class="dist" href="${rota}" target="_blank" rel="noopener" title="Abrir rota no Google Maps">
             <ha-icon icon="mdi:map-marker-outline"></ha-icon>${esc(km(p.dist))}
           </a>
@@ -361,6 +370,74 @@ class PostosCard extends HTMLElement {
     }
   }
 
+  // ----------------------------------------------------------------- mapa
+  // Os cartões de mapa do HA (ha-map) ficam dentro de vários shadow roots.
+  static _acharMapas(raiz = document, achados = []) {
+    raiz.querySelectorAll("*").forEach((el) => {
+      if (el.localName === "ha-map") achados.push(el);
+      if (el.shadowRoot) PostosCard._acharMapas(el.shadowRoot, achados);
+    });
+    return achados;
+  }
+
+  _verNoMapa(id) {
+    const p = this._postos().find((x) => x.id === id);
+    if (!p) return;
+    const mapa = PostosCard._acharMapas().find(
+      (m) => m.offsetParent !== null && (m.leafletMap || typeof m.setView === "function")
+    );
+    if (!mapa) {
+      // Sem cartão de mapa na página: abre o ponto no Google Maps.
+      window.open(`https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`, "_blank", "noopener");
+      return;
+    }
+    mapa.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (mapa.leafletMap && mapa.Leaflet) this._destacarLeaflet(mapa, p);
+    else this._destacarMapLibre(mapa, p);
+  }
+
+  // HA 2026.12+: ha-map com MapLibre. Centraliza e faz o marcador do posto pulsar.
+  _destacarMapLibre(mapa, p) {
+    const zoom = Math.max(mapa.getView?.()?.zoom ?? 0, 16);
+    mapa.setView([p.lat, p.lon], zoom);
+    clearTimeout(this._destaqueTimer);
+    this._destaqueTimer = setTimeout(() => {
+      const marcador = mapa._entityMarkers?.get?.(p.id);
+      if (!marcador?.animate) return;
+      marcador.animate(
+        [
+          { filter: "drop-shadow(0 0 0 #f5c518)" },
+          { filter: "drop-shadow(0 0 14px #f5c518) drop-shadow(0 0 4px #f5c518)" },
+          { filter: "drop-shadow(0 0 0 #f5c518)" },
+        ],
+        { duration: 1100, iterations: 5, easing: "ease-in-out" }
+      );
+    }, 350);
+  }
+
+  // HA mais antigo: ha-map com Leaflet. Centraliza e desenha um anel com o nome.
+  _destacarLeaflet(mapa, p) {
+    const L = mapa.Leaflet;
+    const lmap = mapa.leafletMap;
+    lmap.flyTo([p.lat, p.lon], Math.max(lmap.getZoom(), 16), { duration: 0.8 });
+    if (this._destaque) this._destaque.remove();
+    clearTimeout(this._destaqueTimer);
+    const alvo = L.circleMarker([p.lat, p.lon], {
+      radius: 26,
+      color: "#f5c518",
+      weight: 3,
+      fillColor: "#f5c518",
+      fillOpacity: 0.15,
+      interactive: false,
+    }).addTo(lmap);
+    alvo.bindTooltip(p.nome, { permanent: true, direction: "top", offset: [0, -26] });
+    this._destaque = alvo;
+    this._destaqueTimer = setTimeout(() => {
+      alvo.remove();
+      if (this._destaque === alvo) this._destaque = null;
+    }, 8000);
+  }
+
   _maisInfo(entityId) {
     this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
   }
@@ -398,6 +475,13 @@ PostosCard.estilo = `
     color: var(--secondary-text-color); white-space: nowrap;
   }
   .dist ha-icon { --mdc-icon-size: 15px; color: #34d399; }
+  .vermapa {
+    flex: none; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border-radius: 50%;
+    background: transparent; border: 1px solid color-mix(in srgb, var(--primary-text-color) 14%, transparent);
+    color: var(--secondary-text-color); cursor: pointer;
+  }
+  .vermapa:hover { color: var(--primary-color); border-color: var(--primary-color); }
+  .vermapa ha-icon { --mdc-icon-size: 17px; }
   .fita {
     position: absolute; top: 14px; right: -34px; width: 120px; transform: rotate(45deg);
     text-align: center; font-size: 9.5px; font-weight: 700; padding: 3px 0; letter-spacing: .3px;

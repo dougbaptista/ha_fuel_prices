@@ -133,7 +133,8 @@ max_age_days: 7      # preço mais antigo que isso aparece apagado
 ```
 
 Tocar num preço abre a janela para informar ou apagar o valor. Tocar na
-distância abre a rota no Google Maps.
+distância abre a rota no Google Maps. O botão de lupa leva o mapa da mesma
+página até o posto e o destaca.
 
 ### Mapa
 
@@ -174,6 +175,14 @@ ficar vazio.
 Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou desejar melhorias, sinta-se à vontade para abrir uma issue ou enviar um pull request no repositório.
 
 ## Changelog
+
+### v1.5.1
+
+- **Ver no mapa.** Cada card do `postos-card` ganhou um botão que leva o mapa
+  da mesma página até o posto e o destaca por alguns segundos (sem mapa na
+  página, abre o ponto no Google Maps).
+- Posto sem preço mostra no mapa a sigla da bandeira (I, S, BR, BB...) em vez
+  de "–".
 
 ### v1.5.0
 
