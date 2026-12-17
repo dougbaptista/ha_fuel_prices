@@ -176,6 +176,12 @@ Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou de
 
 ## Changelog
 
+### v1.8.0
+
+- **Só com preço**: chave no título do mapa (ou no cabeçalho do cartão) que esconde os postos sem preço, na lista e nos marcadores.
+- A barra da rota ganhou **Daqui / De casa** para escolher de onde o trajeto sai.
+- Novo cartão `custom:postos-resumo-card`: só o acordeão dos preços da cidade (mínimo, média e máximo da ANP).
+
 ### v1.7.1
 
 - Chave deslizante **"Preço no mapa"** no cabeçalho do cartão: alterna o texto

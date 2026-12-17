@@ -14,6 +14,10 @@
 //    mão vale enquanto for mais novo que a pesquisa.
 //  - A chave "Preço no mapa" (cabeçalho) alterna o texto dos marcadores do mapa
 //    entre o preço e a sigla da bandeira; a escolha fica guardada no aparelho.
+//  - A chave "Só com preço" (no título do mapa da página, ou no cabeçalho do
+//    cartão quando não há mapa) esconde os postos sem preço, na lista e no mapa.
+//  - Na barra da rota, "Daqui" / "De casa" escolhe de onde o trajeto sai.
+//  - "custom:postos-resumo-card" mostra só o acordeão dos preços da cidade.
 //  - "resumo" mostra, abaixo dos postos, entidades que a integração trouxe
 //    (mínimo/média/máximo da ANP por combustível) em cards de acordeão.
 //
@@ -29,7 +33,7 @@
 //   resumo_title: Média da cidade (ANP)
 //   resumo: [sensor.preco_gasolina_comum_tubarao_medio, ...]
 
-const VERSAO = "1.7.1";
+const VERSAO = "1.8.0";
 
 const COMBUSTIVEIS = {
   gasolina_comum: { curto: "G. Comum", nome: "Gasolina comum", cor: "#f5a524" },
@@ -133,9 +137,12 @@ class PostosCard extends HTMLElement {
       route: config.route !== false,
       resumo: Array.isArray(config.resumo) ? config.resumo : [],
       resumo_title: config.resumo_title ?? "Preços da cidade (ANP)",
+      somente_resumo: config.somente_resumo === true,
     };
     this._sort = this._config.sort;
-    this._precoNoMapa = PostosCard._lerPrecoNoMapa();
+    this._precoNoMapa = PostosCard._lerLS("postos-card:preco-mapa", "1") !== "0";
+    this._soComPreco = PostosCard._lerLS("postos-card:so-preco", "0") === "1";
+    this._origemModo = PostosCard._lerLS("postos-card:origem", "aqui") === "casa" ? "casa" : "aqui";
     this._assinatura = null;
     if (!this.shadowRoot) this._montar();
     this._render();
@@ -161,6 +168,7 @@ class PostosCard extends HTMLElement {
   }
 
   getCardSize() {
+    if (this._config?.somente_resumo) return 1 + Math.max(1, this._config.resumo.length);
     return 2 + Math.ceil(Math.min(this._config?.limit || 8, this._postos().length) * 1.5);
   }
 
@@ -172,11 +180,19 @@ class PostosCard extends HTMLElement {
     return { title: "Postos perto de casa", fuels: ["gasolina_comum", "etanol", "diesel_s10"], limit: 6 };
   }
 
-  static _lerPrecoNoMapa() {
+  static _lerLS(chave, padrao) {
     try {
-      return localStorage.getItem("postos-card:preco-mapa") !== "0";
+      return localStorage.getItem(chave) ?? padrao;
     } catch (err) {
-      return true;
+      return padrao;
+    }
+  }
+
+  static _gravarLS(chave, valor) {
+    try {
+      localStorage.setItem(chave, valor);
+    } catch (err) {
+      /* navegação privada: vale só nesta sessão */
     }
   }
 
@@ -185,8 +201,19 @@ class PostosCard extends HTMLElement {
   }
 
   // ----------------------------------------------------------------- dados
+  _temPreco(p) {
+    return this._config.fuels.some((f) => p.precos[f] != null);
+  }
+
+  _definirFiltro(ligado) {
+    this._soComPreco = ligado;
+    PostosCard._gravarLS("postos-card:so-preco", ligado ? "1" : "0");
+    this._render();
+    this._estilizarMarcadores();
+  }
+
   _postosIds() {
-    if (!this._hass || !this._config) return [];
+    if (!this._hass || !this._config || this._config.somente_resumo) return [];
     if (this._config.entities) return this._config.entities;
     return Object.keys(this._hass.states).filter(
       (id) => id.startsWith("sensor.") && this._hass.states[id].attributes.fuel_prices_station === true
@@ -260,9 +287,14 @@ class PostosCard extends HTMLElement {
       <ha-card>
         <div class="cab">
           <div class="titulo"></div>
+          <label class="chave chave-filtro" title="Mostrar só os postos que têm preço">
+            <span>Só com preço</span>
+            <input type="checkbox" class="chave-input filtro-input" role="switch" />
+            <span class="chave-trilho"><span class="chave-bolinha"></span></span>
+          </label>
           <label class="chave" title="Mostrar o preço nos marcadores do mapa">
             <span>Preço no mapa</span>
-            <input type="checkbox" class="chave-input" role="switch" />
+            <input type="checkbox" class="chave-input preco-input" role="switch" />
             <span class="chave-trilho"><span class="chave-bolinha"></span></span>
           </label>
           <div class="ordem">
@@ -312,15 +344,12 @@ class PostosCard extends HTMLElement {
         </div>
       </div>`;
 
-    root.querySelector(".chave-input").addEventListener("change", (ev) => {
+    root.querySelector(".preco-input").addEventListener("change", (ev) => {
       this._precoNoMapa = ev.target.checked;
-      try {
-        localStorage.setItem("postos-card:preco-mapa", this._precoNoMapa ? "1" : "0");
-      } catch (err) {
-        /* navegação privada: vale só nesta sessão */
-      }
+      PostosCard._gravarLS("postos-card:preco-mapa", this._precoNoMapa ? "1" : "0");
       this._estilizarMarcadores();
     });
+    root.querySelector(".filtro-input").addEventListener("change", (ev) => this._definirFiltro(ev.target.checked));
 
     root.querySelector(".ordem").addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-sort]");
@@ -342,6 +371,14 @@ class PostosCard extends HTMLElement {
     });
 
     root.querySelector(".rota").addEventListener("click", (ev) => {
+      const modo = ev.target.closest("[data-origem]");
+      if (modo) {
+        this._origemModo = modo.dataset.origem === "casa" ? "casa" : "aqui";
+        PostosCard._gravarLS("postos-card:origem", this._origemModo);
+        if (this._selecionado) this._selecionar(this._selecionado, true);
+        else this._pintarRota();
+        return;
+      }
       if (ev.target.closest(".rota-x")) this._limparSelecao();
     });
 
@@ -391,13 +428,23 @@ class PostosCard extends HTMLElement {
     if (!root || !this._config) return;
     root.querySelector(".titulo").textContent = this._config.title || "";
     root.querySelectorAll(".ordem button").forEach((b) => b.classList.toggle("ativo", b.dataset.sort === this._sort));
-    root.querySelector(".chave-input").checked = this._precoNoMapa;
+    root.querySelector(".preco-input").checked = this._precoNoMapa;
+    root.querySelector(".filtro-input").checked = this._soComPreco;
+    this.classList.toggle("so-resumo", this._config.somente_resumo);
+    if (this._config.somente_resumo) {
+      if (this._hass) this._renderResumo();
+      return;
+    }
 
     const lista = root.querySelector(".lista");
     if (!this._hass) return;
-    const todos = this._ordenados();
+    let todos = this._ordenados();
+    const total = todos.length;
+    if (this._soComPreco) todos = todos.filter((p) => this._temPreco(p));
     if (!todos.length) {
-      lista.innerHTML = `<div class="vazio">Nenhum posto encontrado. Em Configurações › Dispositivos › Fuel Prices › Configurar, defina o raio dos postos próximos.</div>`;
+      lista.innerHTML = total
+        ? `<div class="vazio">Nenhum posto tem preço ainda. Toque num "+ preço" para informar, ou desligue "Só com preço".</div>`
+        : `<div class="vazio">Nenhum posto encontrado. Em Configurações › Dispositivos › Fuel Prices › Configurar, defina o raio dos postos próximos.</div>`;
     } else {
       const principal = this._config.fuels[0];
       const comPreco = todos.filter((p) => p.precos[principal] != null);
@@ -554,10 +601,10 @@ class PostosCard extends HTMLElement {
     this._render();
   }
 
-  async _selecionar(id) {
+  async _selecionar(id, refazer = false) {
     const p = this._postos().find((x) => x.id === id);
     if (!p) return;
-    if (this._selecionado === id) return this._limparSelecao();
+    if (this._selecionado === id && !refazer) return this._limparSelecao();
     this._selecionado = id;
     this._rotaInfo = { id, carregando: this._config.route };
     this._render();
@@ -601,7 +648,7 @@ class PostosCard extends HTMLElement {
       rotulo: "casa",
     };
     return new Promise((resolve) => {
-      if (!navigator.geolocation) return resolve(casa);
+      if (this._origemModo === "casa" || !navigator.geolocation) return resolve(casa);
       navigator.geolocation.getCurrentPosition(
         (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude, rotulo: "sua posição" }),
         () => resolve(casa),
@@ -633,7 +680,10 @@ class PostosCard extends HTMLElement {
     else if (info.erro) texto = info.erro;
     else texto = `<b>${esc(km(info.km))}</b> · ${esc(minutos(info.seg))} de carro, saindo de ${esc(info.origem)}`;
     box.hidden = false;
+    const seg = (modo, rotulo, dica) =>
+      `<button data-origem="${modo}" class="${this._origemModo === modo ? "ativo" : ""}" title="${dica}">${rotulo}</button>`;
     box.innerHTML = `<ha-icon icon="mdi:routes"></ha-icon><span class="rota-txt"><b>${esc(p.nome)}</b> — ${texto}</span>
+      <span class="seg" role="group" aria-label="De onde sai o trajeto">${seg("aqui", "Daqui", "Trajeto a partir da posição deste aparelho")}${seg("casa", "De casa", "Trajeto a partir de casa")}</span>
       <button class="rota-x" title="Limpar destaque e rota" aria-label="Limpar destaque e rota">✕</button>`;
   }
 
@@ -755,19 +805,69 @@ class PostosCard extends HTMLElement {
     this._limparRotaNoMapa();
   }
 
+  // Bolha de agrupamento sem nenhum posto visível some também.
+  _ajustarBolhas(mapa) {
+    const avatares = mapa._clusterAvatars;
+    if (!avatares?.values) return;
+    const bolhas = new Set();
+    for (const el of avatares.values()) if (el.parentElement) bolhas.add(el.parentElement);
+    for (const bolha of bolhas) {
+      const visivel = [...bolha.children].some((c) => c.style.display !== "none");
+      const alvo = visivel ? "" : "none";
+      if (bolha.style.display !== alvo) bolha.style.display = alvo;
+    }
+  }
+
+  // Põe a chave "Só com preço" no título do cartão de mapa da página.
+  // Devolve true quando a chave está lá (a do cartão fica escondida).
+  _garantirChaveNoMapa(mapa) {
+    const raiz = mapa.getRootNode?.();
+    const cartao = raiz?.host?.shadowRoot?.querySelector("ha-card");
+    const titulo = cartao?.shadowRoot?.querySelector(".card-header");
+    if (!titulo) return false;
+    let chave = titulo.querySelector(".postos-filtro");
+    if (!chave) {
+      titulo.style.display = "flex";
+      titulo.style.alignItems = "center";
+      titulo.style.gap = "12px";
+      chave = document.createElement("label");
+      chave.className = "postos-filtro";
+      chave.title = "Mostrar só os postos que têm preço";
+      chave.style.cssText =
+        "display:inline-flex;align-items:center;gap:8px;margin-left:auto;font-size:12px;font-weight:400;cursor:pointer;color:var(--secondary-text-color);user-select:none";
+      chave.innerHTML = `Só com preço<input type="checkbox" role="switch" style="position:absolute;opacity:0;pointer-events:none"><span class="t" style="position:relative;width:36px;height:20px;border-radius:999px;transition:background .2s"><span class="b" style="position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.4)"></span></span>`;
+      chave.querySelector("input").addEventListener("change", (ev) => this._definirFiltro(ev.target.checked));
+      titulo.appendChild(chave);
+    }
+    const entrada = chave.querySelector("input");
+    if (entrada.checked !== this._soComPreco) entrada.checked = this._soComPreco;
+    chave.querySelector(".t").style.background = this._soComPreco
+      ? "var(--primary-color)"
+      : "color-mix(in srgb, var(--primary-text-color) 22%, transparent)";
+    chave.querySelector(".b").style.transform = this._soComPreco ? "translateX(16px)" : "";
+    const dentro = this.shadowRoot?.querySelector(".chave-filtro");
+    if (dentro && !dentro.hidden) dentro.hidden = true;
+    return true;
+  }
+
   // Marcador do posto no mapa com o círculo e as cores da bandeira, iguais
   // às do card. O marcador do HA expõe essas variáveis CSS.
   _estilizarMarcadores() {
-    if (!this._hass || !this._config) return;
+    if (!this._hass || !this._config || this._config.somente_resumo) return;
     const postos = this._postos();
     if (!postos.length) return;
+    let chaveNoMapa = false;
     for (const mapa of PostosCard._acharMapas()) {
+      if (this._garantirChaveNoMapa(mapa)) chaveNoMapa = true;
       // Marcadores soltos e os que o mapa agrupa em bolhas (cluster).
       for (const marcadores of [mapa._entityMarkers, mapa._clusterAvatars]) {
         if (!marcadores?.get) continue;
         for (const p of postos) {
           const el = marcadores.get(p.id);
           if (!el) continue;
+          const oculto = this._soComPreco && !this._temPreco(p);
+          if (el.hidden !== oculto) el.hidden = oculto;
+          if (el.style.display !== (oculto ? "none" : "")) el.style.display = oculto ? "none" : "";
           // Texto do marcador: o preço (rótulo que a integração calcula) ou a sigla.
           const texto = this._precoNoMapa ? p.rotuloMapa || p.sigla : p.sigla;
           if (texto && el.entityName !== texto) el.entityName = texto;
@@ -781,6 +881,7 @@ class PostosCard extends HTMLElement {
           el.dataset.postosCor = p.fundo + p.texto;
         }
       }
+      this._ajustarBolhas(mapa);
     }
   }
 
@@ -965,6 +1066,10 @@ PostosCard.estilo = `
   .cab { display: flex; align-items: center; gap: 10px; margin: 2px 2px 12px; flex-wrap: wrap; }
   .titulo { font-size: 16px; font-weight: 600; flex: 1; color: var(--primary-text-color); }
   .ordem { display: flex; gap: 6px; }
+  :host(.so-resumo) .cab, :host(.so-resumo) .rota, :host(.so-resumo) .lista { display: none; }
+  :host(.so-resumo) .resumo { margin-top: 0; }
+  :host(.so-resumo) .resumo-tit { font-size: 16px; color: var(--primary-text-color); margin: 2px 2px 12px; }
+  .chave[hidden] { display: none; }
   .chave { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--secondary-text-color); user-select: none; }
   .chave-input { position: absolute; opacity: 0; pointer-events: none; }
   .chave-trilho {
@@ -989,6 +1094,9 @@ PostosCard.estilo = `
   .rota[hidden] { display: none; }
   .rota ha-icon { --mdc-icon-size: 18px; color: #f5c518; flex: none; }
   .rota-txt { flex: 1; min-width: 0; }
+  .seg { flex: none; display: inline-flex; border-radius: 999px; overflow: hidden; border: 1px solid color-mix(in srgb, var(--primary-text-color) 22%, transparent); }
+  .seg button { font: inherit; font-size: 11px; padding: 3px 9px; cursor: pointer; border: 0; background: transparent; color: var(--secondary-text-color); }
+  .seg button.ativo { background: #f5c518; color: #1f2937; font-weight: 700; }
   .rota-x { flex: none; background: none; border: 0; color: var(--secondary-text-color); cursor: pointer; font-size: 14px; padding: 2px 6px; }
   .lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
   .vazio { color: var(--secondary-text-color); font-size: 13px; padding: 8px 2px; }
@@ -1195,10 +1303,63 @@ PostosCardEditor.rotulos = {
   resumo: "Mostrar também (preços da cidade, em acordeão)",
 };
 
+// Só o acordeão dos preços da cidade (mínimo, média e máximo da ANP).
+class PostosResumoCard extends PostosCard {
+  setConfig(config) {
+    super.setConfig({
+      somente_resumo: true,
+      resumo_title: config.title ?? "Preços da cidade (ANP)",
+      resumo: config.entities ?? config.resumo ?? [],
+    });
+  }
+
+  static getStubConfig() {
+    return { title: "Preços da cidade (ANP)", entities: [] };
+  }
+
+  static getConfigElement() {
+    return document.createElement("postos-resumo-card-editor");
+  }
+
+  getGridOptions() {
+    return { columns: 12, min_columns: 4 };
+  }
+}
+
+class PostosResumoEditor extends PostosCardEditor {
+  _atualizar() {
+    if (!this._config || !this._hass) return;
+    if (!this._form) {
+      this._form = document.createElement("ha-form");
+      this._form.computeLabel = (sch) => ({ title: "Título", entities: "Preços a mostrar (em acordeão)" })[sch.name] || sch.name;
+      this._form.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        const config = { type: this._config.type, ...ev.detail.value };
+        this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.schema = [
+      { name: "title", selector: { text: {} } },
+      { name: "entities", selector: { entity: { multiple: true, domain: "sensor", integration: "fuel_prices" } } },
+    ];
+    this._form.data = { title: "Preços da cidade (ANP)", entities: [], ...this._config };
+  }
+}
+
 if (!customElements.get("postos-card")) {
+  customElements.define("postos-resumo-card", PostosResumoCard);
+  customElements.define("postos-resumo-card-editor", PostosResumoEditor);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "postos-resumo-card",
+    name: "Preços da cidade (ANP)",
+    description: "Mínimo, média e máximo da ANP por combustível, em acordeão (Fuel Prices)",
+    preview: false,
+  });
   customElements.define("postos-card", PostosCard);
   customElements.define("postos-card-editor", PostosCardEditor);
-  window.customCards = window.customCards || [];
   window.customCards.push({
     type: "postos-card",
     name: "Postos",
