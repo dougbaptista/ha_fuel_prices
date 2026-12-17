@@ -12,6 +12,8 @@
 //  - Preço de cada posto: vem sozinho da pesquisa semanal da ANP (marcado "ANP")
 //    quando o posto está ligado a um posto pesquisado; o que você informar à
 //    mão vale enquanto for mais novo que a pesquisa.
+//  - A chave "Preço no mapa" (cabeçalho) alterna o texto dos marcadores do mapa
+//    entre o preço e a sigla da bandeira; a escolha fica guardada no aparelho.
 //  - "resumo" mostra, abaixo dos postos, entidades que a integração trouxe
 //    (mínimo/média/máximo da ANP por combustível) em cards de acordeão.
 //
@@ -27,7 +29,7 @@
 //   resumo_title: Média da cidade (ANP)
 //   resumo: [sensor.preco_gasolina_comum_tubarao_medio, ...]
 
-const VERSAO = "1.7.0";
+const VERSAO = "1.7.1";
 
 const COMBUSTIVEIS = {
   gasolina_comum: { curto: "G. Comum", nome: "Gasolina comum", cor: "#f5a524" },
@@ -133,6 +135,7 @@ class PostosCard extends HTMLElement {
       resumo_title: config.resumo_title ?? "Preços da cidade (ANP)",
     };
     this._sort = this._config.sort;
+    this._precoNoMapa = PostosCard._lerPrecoNoMapa();
     this._assinatura = null;
     if (!this.shadowRoot) this._montar();
     this._render();
@@ -167,6 +170,14 @@ class PostosCard extends HTMLElement {
 
   static getStubConfig() {
     return { title: "Postos perto de casa", fuels: ["gasolina_comum", "etanol", "diesel_s10"], limit: 6 };
+  }
+
+  static _lerPrecoNoMapa() {
+    try {
+      return localStorage.getItem("postos-card:preco-mapa") !== "0";
+    } catch (err) {
+      return true;
+    }
   }
 
   static getConfigElement() {
@@ -208,6 +219,7 @@ class PostosCard extends HTMLElement {
           fontes: a.prices_source || {},
           anpCnpj: a.anp_cnpj || "",
           anpAuto: a.anp_automatic === true,
+          rotuloMapa: a.map_label,
         };
       });
   }
@@ -248,6 +260,11 @@ class PostosCard extends HTMLElement {
       <ha-card>
         <div class="cab">
           <div class="titulo"></div>
+          <label class="chave" title="Mostrar o preço nos marcadores do mapa">
+            <span>Preço no mapa</span>
+            <input type="checkbox" class="chave-input" role="switch" />
+            <span class="chave-trilho"><span class="chave-bolinha"></span></span>
+          </label>
           <div class="ordem">
             <button data-sort="preco">Mais barato</button>
             <button data-sort="distancia">Mais perto</button>
@@ -294,6 +311,16 @@ class PostosCard extends HTMLElement {
           </div>
         </div>
       </div>`;
+
+    root.querySelector(".chave-input").addEventListener("change", (ev) => {
+      this._precoNoMapa = ev.target.checked;
+      try {
+        localStorage.setItem("postos-card:preco-mapa", this._precoNoMapa ? "1" : "0");
+      } catch (err) {
+        /* navegação privada: vale só nesta sessão */
+      }
+      this._estilizarMarcadores();
+    });
 
     root.querySelector(".ordem").addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-sort]");
@@ -364,6 +391,7 @@ class PostosCard extends HTMLElement {
     if (!root || !this._config) return;
     root.querySelector(".titulo").textContent = this._config.title || "";
     root.querySelectorAll(".ordem button").forEach((b) => b.classList.toggle("ativo", b.dataset.sort === this._sort));
+    root.querySelector(".chave-input").checked = this._precoNoMapa;
 
     const lista = root.querySelector(".lista");
     if (!this._hass) return;
@@ -739,7 +767,11 @@ class PostosCard extends HTMLElement {
         if (!marcadores?.get) continue;
         for (const p of postos) {
           const el = marcadores.get(p.id);
-          if (!el || el.dataset.postosCor === p.fundo + p.texto) continue;
+          if (!el) continue;
+          // Texto do marcador: o preço (rótulo que a integração calcula) ou a sigla.
+          const texto = this._precoNoMapa ? p.rotuloMapa || p.sigla : p.sigla;
+          if (texto && el.entityName !== texto) el.entityName = texto;
+          if (el.dataset.postosCor === p.fundo + p.texto) continue;
           el.style.setProperty("--ha-marker-background", p.fundo);
           el.style.setProperty("--ha-marker-color", p.texto);
           el.style.setProperty("--ha-picture-border-radius", "50%");
@@ -933,6 +965,16 @@ PostosCard.estilo = `
   .cab { display: flex; align-items: center; gap: 10px; margin: 2px 2px 12px; flex-wrap: wrap; }
   .titulo { font-size: 16px; font-weight: 600; flex: 1; color: var(--primary-text-color); }
   .ordem { display: flex; gap: 6px; }
+  .chave { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--secondary-text-color); user-select: none; }
+  .chave-input { position: absolute; opacity: 0; pointer-events: none; }
+  .chave-trilho {
+    position: relative; width: 36px; height: 20px; border-radius: 999px; flex: none; transition: background .2s;
+    background: color-mix(in srgb, var(--primary-text-color) 22%, transparent);
+  }
+  .chave-bolinha { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; transition: transform .2s; box-shadow: 0 1px 3px rgba(0,0,0,.4); }
+  .chave-input:checked + .chave-trilho { background: var(--primary-color); }
+  .chave-input:checked + .chave-trilho .chave-bolinha { transform: translateX(16px); }
+  .chave-input:focus-visible + .chave-trilho { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .ordem button, .j-fuels button {
     font: inherit; font-size: 12px; padding: 5px 11px; border-radius: 999px; cursor: pointer;
     background: transparent; color: var(--secondary-text-color);

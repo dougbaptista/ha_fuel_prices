@@ -176,6 +176,12 @@ Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou de
 
 ## Changelog
 
+### v1.7.1
+
+- Chave deslizante **"Preço no mapa"** no cabeçalho do cartão: alterna o texto
+  dos marcadores entre o preço e a sigla da bandeira (fica guardada no aparelho).
+- O selo "Mais barato" só aparece com 2 ou mais postos com preço.
+
 ### v1.7.0
 
 - **Preço de cada posto, automático.** A integração lê a pesquisa semanal da
