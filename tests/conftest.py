@@ -63,13 +63,34 @@ def _install_homeassistant_stubs() -> None:
         ConfigFlowResult=dict,
         OptionsFlow=stub_class("OptionsFlow"),
     )
-    module("homeassistant.core", HomeAssistant=stub_class("HomeAssistant"))
+    module(
+        "homeassistant.core",
+        HomeAssistant=stub_class("HomeAssistant"),
+        ServiceCall=stub_class("ServiceCall"),
+        callback=lambda func: func,
+    )
+    module(
+        "homeassistant.exceptions",
+        ServiceValidationError=stub_class("ServiceValidationError", Exception),
+    )
     module("homeassistant.helpers")
+    module(
+        "homeassistant.helpers.config_validation",
+        config_entry_only_config_schema=lambda domain: None,
+        entity_ids=lambda value: value,
+        string=str,
+    )
+    module("homeassistant.helpers.storage", Store=stub_class("Store"))
     module(
         "homeassistant.helpers.aiohttp_client",
         async_get_clientsession=lambda hass: None,
     )
-    module("homeassistant.helpers.device_registry", DeviceInfo=dict)
+    module(
+        "homeassistant.helpers.device_registry",
+        DeviceInfo=dict,
+        async_get=lambda hass: None,
+        async_entries_for_config_entry=lambda registry, entry_id: [],
+    )
     module("homeassistant.helpers.entity_platform", AddEntitiesCallback=object)
     module("homeassistant.helpers.entity_registry", async_get=lambda hass: None)
     module(
@@ -77,6 +98,9 @@ def _install_homeassistant_stubs() -> None:
         SelectSelector=stub_class("SelectSelector"),
         SelectSelectorConfig=stub_class("SelectSelectorConfig"),
         SelectSelectorMode=types.SimpleNamespace(DROPDOWN="dropdown", LIST="list"),
+        NumberSelector=stub_class("NumberSelector"),
+        NumberSelectorConfig=stub_class("NumberSelectorConfig"),
+        NumberSelectorMode=types.SimpleNamespace(BOX="box", SLIDER="slider"),
     )
     module("homeassistant.helpers.typing", ConfigType=dict)
     module(

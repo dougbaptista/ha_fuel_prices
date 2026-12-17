@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -21,9 +21,12 @@ from .const import (
     PRECISION_BY_UNIT,
     PRICE_TYPE_NAMES,
     PRICE_TYPES,
+    STATION_FUELS,
+    STATION_MARKER_ATTR,
 )
 from .coordinator import FuelPriceCoordinator, selected_fuels
 from .parser import make_unique_id
+from .station_coordinator import StationCoordinator
 
 
 async def async_setup_entry(
@@ -39,6 +42,29 @@ async def async_setup_entry(
         for fuel in selected_fuels(entry)
         for price_type in PRICE_TYPES
     )
+
+    stations: StationCoordinator | None = hass.data[DOMAIN].get(
+        f"{entry.entry_id}_stations"
+    )
+    if stations is None:
+        return
+
+    known: set[str] = set()
+
+    @callback
+    def _add_new_stations() -> None:
+        """Cria entidades para postos que apareceram desde a última lista."""
+        novos = [
+            StationSensor(stations, station["id"])
+            for station in stations.data or []
+            if station["id"] not in known
+        ]
+        known.update(entity.station_id for entity in novos)
+        if novos:
+            async_add_entities(novos)
+
+    _add_new_stations()
+    entry.async_on_unload(stations.async_add_listener(_add_new_stations))
 
 
 class FuelPriceSensor(CoordinatorEntity[FuelPriceCoordinator], SensorEntity):
@@ -140,4 +166,89 @@ class FuelPriceSensor(CoordinatorEntity[FuelPriceCoordinator], SensorEntity):
             "period_end": price_info.get("period_end"),
             "last_successful_update": last.isoformat() if last else None,
             "stale": self._is_stale,
+        }
+
+
+def _brl(value: float | None) -> str:
+    """Preço curto ("5,99") para caber no marcador do mapa."""
+    if value is None:
+        return "–"
+    return f"{value:.2f}".replace(".", ",")
+
+
+class StationSensor(CoordinatorEntity[StationCoordinator], SensorEntity):
+    """Um posto próximo de casa.
+
+    O estado é o preço do combustível principal (gasolina comum por padrão),
+    de modo que o cartão de mapa do HA mostre o preço no marcador. Latitude e
+    longitude nos atributos fazem o posto aparecer no mapa.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_icon = "mdi:gas-station"
+    _attr_suggested_display_precision = 2
+    # Cada posto é um dispositivo com o nome dele e a entidade é a principal
+    # do dispositivo: o nome exibido (e o entity_id) fica só "Posto Fera", e
+    # renomear o dispositivo na interface renomeia o posto no cartão.
+    _attr_has_entity_name = True
+    _attr_name = None
+
+    def __init__(self, coordinator: StationCoordinator, station_id: str) -> None:
+        super().__init__(coordinator)
+        self.station_id = station_id
+        entry_id = coordinator.entry.entry_id
+        self._attr_unique_id = f"{entry_id}_posto_{station_id}"
+        station = self._station or {}
+        fuel = coordinator.main_fuel
+        self._main_fuel = fuel
+        self._attr_native_unit_of_measurement = STATION_FUELS[fuel][1]
+        osm_type, _, osm_id = station_id.partition("_")
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, self._attr_unique_id)},
+            name=station.get("name") or "Posto",
+            manufacturer=station.get("brand") or "Bandeira branca",
+            model="Posto de combustível",
+            # Dá para corrigir nome e bandeira direto no OpenStreetMap.
+            configuration_url=f"https://www.openstreetmap.org/{osm_type}/{osm_id}",
+        )
+
+    @property
+    def _station(self) -> dict | None:
+        for station in self.coordinator.data or []:
+            if station["id"] == self.station_id:
+                return station
+        return None
+
+    @property
+    def available(self) -> bool:
+        """Some do mapa se o posto deixar de constar no OpenStreetMap."""
+        return self._station is not None
+
+    @property
+    def native_value(self) -> float | None:
+        station = self._station or {}
+        price = (station.get("prices") or {}).get(self._main_fuel)
+        return price["value"] if price else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        station = self._station or {}
+        address = station.get("address") or {}
+        prices = station.get("prices") or {}
+        main = prices.get(self._main_fuel)
+        return {
+            STATION_MARKER_ATTR: True,
+            "station_id": self.station_id,
+            "latitude": station.get("latitude"),
+            "longitude": station.get("longitude"),
+            "distance_km": station.get("distance_km"),
+            "brand": station.get("brand"),
+            "street": address.get("street"),
+            "district": address.get("district"),
+            "city": address.get("city"),
+            "opening_hours": station.get("opening_hours"),
+            "main_fuel": self._main_fuel,
+            "prices": {fuel: item["value"] for fuel, item in prices.items()},
+            "prices_updated": {fuel: item["updated"] for fuel, item in prices.items()},
+            "map_label": _brl(main["value"] if main else None),
         }

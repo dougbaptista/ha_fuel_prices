@@ -1,18 +1,132 @@
-"""Integração Fuel Prices — preços de combustíveis da ANP."""
+"""Integração Fuel Prices — preços de combustíveis da ANP e postos próximos."""
 
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
+import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.typing import ConfigType
 
-from .const import CONF_CITY, DEFAULT_CITY, DOMAIN, FUEL_TYPES, PLATFORMS, PRICE_TYPES
+from .const import (
+    ATTR_FUEL,
+    ATTR_PRICE,
+    CARD_URL,
+    CONF_CITY,
+    DEFAULT_CITY,
+    DOMAIN,
+    FUEL_TYPES,
+    PLATFORMS,
+    PRICE_TYPES,
+    SERVICE_CLEAR_STATION_PRICE,
+    SERVICE_SET_STATION_PRICE,
+    STATION_FUELS,
+    VERSION,
+)
 from .coordinator import FuelPriceCoordinator, selected_fuels
 from .parser import legacy_unique_ids, make_unique_id
+from .station_coordinator import StationCoordinator, stations_radius
 
 _LOGGER = logging.getLogger(__name__)
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+CARD_FILE = Path(__file__).parent / "www" / "postos-card.js"
+
+SET_PRICE_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): cv.entity_ids,
+        vol.Required(ATTR_FUEL): vol.In(list(STATION_FUELS)),
+        vol.Required(ATTR_PRICE): vol.Any(vol.Coerce(float), cv.string),
+    }
+)
+CLEAR_PRICE_SCHEMA = vol.Schema(
+    {
+        vol.Required("entity_id"): cv.entity_ids,
+        vol.Optional(ATTR_FUEL): vol.In(list(STATION_FUELS)),
+    }
+)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Registra os serviços e o cartão dos postos (uma vez por instância)."""
+    hass.data.setdefault(DOMAIN, {})
+    _async_register_services(hass)
+    await _async_register_card(hass)
+    return True
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve o cartão ``custom:postos-card`` e o carrega no frontend.
+
+    Assim quem instala pelo HACS não precisa adicionar o recurso à mão. Se o
+    frontend não estiver disponível (testes, instalação mínima), segue sem.
+    """
+    try:
+        from homeassistant.components.frontend import add_extra_js_url
+        from homeassistant.components.http import StaticPathConfig
+
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(CARD_URL, str(CARD_FILE), False)]
+        )
+        add_extra_js_url(hass, f"{CARD_URL}?v={VERSION}")
+    except Exception:  # noqa: BLE001 - o cartão é opcional
+        _LOGGER.warning("Não foi possível registrar o cartão dos postos", exc_info=True)
+
+
+def _station_targets(
+    hass: HomeAssistant, entity_ids: list[str]
+) -> list[tuple[StationCoordinator, str]]:
+    """Resolve entity_ids de postos para (coordinator, id do posto)."""
+    registry = er.async_get(hass)
+    marker = "_posto_"
+    targets = []
+    for entity_id in entity_ids:
+        entry = registry.async_get(entity_id)
+        if (
+            entry is None
+            or entry.platform != DOMAIN
+            or marker not in (entry.unique_id or "")
+        ):
+            raise ServiceValidationError(f"{entity_id} não é um posto do Fuel Prices.")
+        coordinator = hass.data.get(DOMAIN, {}).get(f"{entry.config_entry_id}_stations")
+        if coordinator is None:
+            raise ServiceValidationError(
+                f"Os postos de {entity_id} não estão carregados."
+            )
+        targets.append((coordinator, entry.unique_id.split(marker, 1)[1]))
+    return targets
+
+
+@callback
+def _async_register_services(hass: HomeAssistant) -> None:
+    """Serviços para informar e apagar o preço de um posto."""
+
+    async def set_price(call: ServiceCall) -> None:
+        for coordinator, station_id in _station_targets(hass, call.data["entity_id"]):
+            try:
+                coordinator.async_set_price(
+                    station_id, call.data[ATTR_FUEL], call.data[ATTR_PRICE]
+                )
+            except ValueError as err:
+                raise ServiceValidationError(str(err)) from err
+
+    async def clear_price(call: ServiceCall) -> None:
+        for coordinator, station_id in _station_targets(hass, call.data["entity_id"]):
+            coordinator.async_clear_price(station_id, call.data.get(ATTR_FUEL))
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_STATION_PRICE, set_price, schema=SET_PRICE_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_CLEAR_STATION_PRICE, clear_price, schema=CLEAR_PRICE_SCHEMA
+    )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -20,11 +134,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _async_migrate_unique_ids(hass, entry)
 
     _async_cleanup_deselected(hass, entry)
+    _async_cleanup_station_devices(hass, entry)
 
     coordinator = FuelPriceCoordinator(hass, entry)
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    if stations_radius(entry) > 0:
+        stations = StationCoordinator(hass, entry)
+        await stations.async_load()
+        hass.data[DOMAIN][f"{entry.entry_id}_stations"] = stations
+        # A primeira busca (OSM + endereços) pode levar dezenas de segundos:
+        # roda em segundo plano para não atrasar a inicialização do HA. Os
+        # postos guardados no disco já aparecem de imediato.
+        entry.async_create_background_task(
+            hass, stations.async_refresh(), f"{DOMAIN}_stations_first_refresh"
+        )
+
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
 
     # Sem isto, editar estado/município pelo fluxo de opções não teria efeito.
@@ -37,6 +164,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+        hass.data.get(DOMAIN, {}).pop(f"{entry.entry_id}_stations", None)
     return unload_ok
 
 
@@ -49,7 +177,8 @@ def _async_cleanup_deselected(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Remove do registro as entidades de combustíveis não selecionados.
 
     Sem isto, desmarcar um combustível deixaria 3 entidades órfãs por trás,
-    marcadas como indisponíveis para sempre.
+    marcadas como indisponíveis para sempre. Entidades de posto não entram
+    nesta limpeza.
     """
     registry = er.async_get(hass)
     validos = {
@@ -60,7 +189,14 @@ def _async_cleanup_deselected(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if not validos:
         return  # nunca limpar tudo por causa de configuração vazia
 
+    postos_ligados = stations_radius(entry) > 0
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if "_posto_" in entity.unique_id:
+            # Postos saem só quando o recurso é desligado (raio 0); os preços
+            # ficam guardados para quando for religado.
+            if not postos_ligados:
+                registry.async_remove(entity.entity_id)
+            continue
         # Identificadores legados são tratados pela migração, não aqui.
         if entity.unique_id.startswith(entry.entry_id) and (
             entity.unique_id not in validos
@@ -96,3 +232,21 @@ def _async_migrate_unique_ids(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
     if migrated:
         _LOGGER.info("Migradas %d entidades para o novo unique_id.", migrated)
+
+
+def _async_cleanup_station_devices(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Remove dispositivos de posto que não têm mais razão de existir.
+
+    Saem todos quando o recurso é desligado (raio 0) e, sempre, o dispositivo
+    único "Postos próximos" de uma versão de testes, antes de cada posto virar
+    um dispositivo próprio.
+    """
+    registry = dr.async_get(hass)
+    agrupado = f"{entry.entry_id}_postos"
+    postos_ligados = stations_radius(entry) > 0
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        ids = {value for domain, value in device.identifiers if domain == DOMAIN}
+        if agrupado in ids or (
+            not postos_ligados and any("_posto_" in value for value in ids)
+        ):
+            registry.async_remove_device(device.id)

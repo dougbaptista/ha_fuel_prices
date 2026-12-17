@@ -29,6 +29,12 @@ Este componente personalizado para o Home Assistant busca e exibe os preços de 
   - Estado: `SANTA CATARINA`
   - Município: `TUBARAO`
 
+- **Postos próximos no mapa (opcional, v1.5.0):**  
+  Os postos ao redor da sua casa, vindos do OpenStreetMap, viram entidades com
+  localização, distância, bandeira e endereço. Você lança o preço de cada posto
+  com um toque, e o cartão `custom:postos-card` mostra quem está mais barato e
+  quem está mais perto.
+
 ## Pré-requisitos
 
 - **Home Assistant:**  
@@ -81,11 +87,105 @@ Para mudar qualquer coisa depois, use **Configurar** na integração. As entidad
 e o histórico são preservados; combustíveis desmarcados têm suas entidades
 removidas.
 
+## Postos próximos
+
+A ANP só publica a média de cada município, não o preço de cada posto. Por
+isso este recurso separa as duas coisas:
+
+- **Onde estão os postos:** vem do [OpenStreetMap](https://www.openstreetmap.org),
+  em um raio ao redor da localização da casa (Configurações › Sistema › Geral).
+  A lista é atualizada uma vez por dia. Quando o OSM não tem o endereço do
+  posto, ele é buscado uma única vez pela coordenada (Nominatim) e fica
+  guardado.
+- **Quanto custa em cada posto:** você informa, pelo cartão ou pela ação
+  `fuel_prices.set_station_price`. Os preços ficam guardados e sobrevivem a
+  reinícios. Isso permite, por exemplo, ler o painel do posto por foto com uma
+  integração de IA e chamar a ação numa automação.
+
+### Ligando
+
+Em **Configurar**, o último passo pede:
+
+| Opção | O que faz |
+|---|---|
+| Raio de busca | Distância máxima até a casa, em km. **0 desliga** o recurso e remove as entidades (os preços ficam guardados). |
+| Quantidade máxima de postos | Os mais próximos primeiro. |
+| Combustível exibido no mapa | Define o estado da entidade e o rótulo no mapa. |
+
+Cada posto vira um dispositivo com uma entidade `sensor.posto_*`. O estado é o
+preço do combustível principal, e os atributos trazem `latitude`, `longitude`,
+`distance_km`, `brand`, `street`, `district`, `prices`, `prices_updated` e
+`map_label`. Posto sem nome no OSM aparece como "Posto sem nome": renomeie o
+dispositivo no HA ou corrija o cadastro no OpenStreetMap, pelo link na página
+do dispositivo.
+
+### Cartão
+
+O cartão vem junto com a integração, então não é preciso adicionar recurso.
+
+```yaml
+type: custom:postos-card
+title: Postos perto de casa
+fuels: [gasolina_comum, etanol, diesel_s10]   # o primeiro define o "mais barato"
+sort: preco          # preco | distancia
+limit: 8
+max_age_days: 7      # preço mais antigo que isso aparece apagado
+```
+
+Tocar num preço abre a janela para informar ou apagar o valor. Tocar na
+distância abre a rota no Google Maps.
+
+### Mapa
+
+Com o [auto-entities](https://github.com/thomasloven/lovelace-auto-entities), o
+mapa pega todos os postos sozinho e mostra o preço no marcador:
+
+```yaml
+type: custom:auto-entities
+card_param: entities
+card:
+  type: map
+  theme_mode: dark
+filter:
+  include:
+    - entity_id: zone.home
+    - attributes:
+        fuel_prices_station: true
+      options:
+        label_mode: attribute
+        attribute: map_label
+```
+
+### Ações
+
+```yaml
+action: fuel_prices.set_station_price
+data:
+  entity_id: sensor.posto_fera
+  fuel: gasolina_comum   # gasolina_comum, gasolina_aditivada, etanol, diesel_s10, diesel, gnv
+  price: "5,89"
+```
+
+`fuel_prices.clear_station_price` apaga um combustível, ou todos se `fuel`
+ficar vazio.
+
 ## Contribuição
 
 Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou desejar melhorias, sinta-se à vontade para abrir uma issue ou enviar um pull request no repositório.
 
 ## Changelog
+
+### v1.5.0
+
+- **Postos próximos.** Novo passo opcional nas opções: os postos ao redor de
+  casa (OpenStreetMap) viram entidades com localização, distância, bandeira e
+  endereço, e aparecem no mapa do HA com o preço no marcador.
+- **Preço por posto.** Ações `fuel_prices.set_station_price` e
+  `fuel_prices.clear_station_price`, com preços guardados entre reinícios.
+- **Cartão `custom:postos-card`**, servido pela própria integração: bairro,
+  nome, distância, preço por combustível, selos de mais barato e mais perto,
+  edição com um toque e rota no Google Maps.
+- Quem não ligar o recurso (raio 0, o padrão) não ganha entidades novas.
 
 ### v1.4.0
 
@@ -262,5 +362,9 @@ custom_components/fuel_prices/
 ├── const.py          # constantes e limites
 ├── coordinator.py    # I/O HTTP, timeouts, teto de download, ponte com o executor
 ├── parser.py         # lógica pura: scraping, parsing do XLSX, normalização
-└── sensor.py         # entidades
+├── sensor.py         # entidades (preços da ANP e postos)
+├── services.yaml     # ações de preço por posto
+├── station_coordinator.py  # postos: Overpass, Nominatim, armazenamento dos preços
+├── stations.py       # lógica pura dos postos: consulta, distância, validação
+└── www/postos-card.js      # cartão custom:postos-card
 ```

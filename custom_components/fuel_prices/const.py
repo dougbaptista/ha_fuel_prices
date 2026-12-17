@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "fuel_prices"
+VERSION: Final = "1.5.0"
 PLATFORMS: Final = ["sensor"]
 
 CONF_STATE: Final = "state"
@@ -82,3 +83,62 @@ DEFAULT_UNIT: Final = "BRL/L"
 # 112 mil.
 PRECISION_BY_UNIT: Final = {"BRL/L": 3}
 DEFAULT_PRECISION: Final = 2
+
+# --------------------------------------------------------------------------
+# Postos próximos (OpenStreetMap + preços informados pelo usuário)
+# --------------------------------------------------------------------------
+
+CONF_STATIONS_RADIUS: Final = "stations_radius_km"
+CONF_STATIONS_MAX: Final = "stations_max"
+CONF_STATIONS_FUEL: Final = "stations_main_fuel"
+
+# 0 desliga o recurso: quem só quer a média da cidade não ganha entidades novas.
+DEFAULT_STATIONS_RADIUS: Final = 0
+DEFAULT_STATIONS_MAX: Final = 20
+DEFAULT_STATIONS_FUEL: Final = "gasolina_comum"
+MAX_STATIONS_RADIUS: Final = 30
+MAX_STATIONS: Final = 60
+
+# Chave -> (rótulo, unidade). A ordem é a dos cartões.
+STATION_FUELS: Final = {
+    "gasolina_comum": ("Gasolina comum", "BRL/L"),
+    "gasolina_aditivada": ("Gasolina aditivada", "BRL/L"),
+    "etanol": ("Etanol", "BRL/L"),
+    "diesel_s10": ("Diesel S10", "BRL/L"),
+    "diesel": ("Diesel S500", "BRL/L"),
+    "gnv": ("GNV", "BRL/m³"),
+}
+
+# Servidores públicos do Overpass, tentados em ordem.
+OVERPASS_URLS: Final = (
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+)
+NOMINATIM_REVERSE_URL: Final = "https://nominatim.openstreetmap.org/reverse"
+
+# A política de uso do OSM pede identificação do cliente.
+HTTP_USER_AGENT: Final = (
+    "HomeAssistant-FuelPrices/1.5 (+https://github.com/dougbaptista/ha_fuel_prices)"
+)
+
+# Posto quase não muda de lugar: uma consulta por dia é mais que suficiente.
+STATIONS_UPDATE_INTERVAL: Final = timedelta(hours=24)
+OVERPASS_TIMEOUT: Final = 45
+NOMINATIM_TIMEOUT: Final = 15
+# Política do Nominatim: no máximo 1 requisição por segundo.
+NOMINATIM_DELAY: Final = 1.1
+# Endereços buscados por atualização; o resto fica para a próxima.
+NOMINATIM_MAX_PER_UPDATE: Final = 40
+
+STORAGE_VERSION: Final = 1
+
+SERVICE_SET_STATION_PRICE: Final = "set_station_price"
+SERVICE_CLEAR_STATION_PRICE: Final = "clear_station_price"
+ATTR_FUEL: Final = "fuel"
+ATTR_PRICE: Final = "price"
+
+# Atributo que o cartão usa para achar as entidades de posto sozinho.
+STATION_MARKER_ATTR: Final = "fuel_prices_station"
+
+CARD_URL: Final = "/fuel_prices/postos-card.js"

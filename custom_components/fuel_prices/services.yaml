@@ -1,0 +1,54 @@
+set_station_price:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: fuel_prices
+          domain: sensor
+          multiple: true
+    fuel:
+      required: true
+      default: gasolina_comum
+      selector:
+        select:
+          translation_key: station_fuel
+          options:
+            - gasolina_comum
+            - gasolina_aditivada
+            - etanol
+            - diesel_s10
+            - diesel
+            - gnv
+    price:
+      required: true
+      example: "5,89"
+      selector:
+        number:
+          min: 0.5
+          max: 50
+          step: 0.01
+          mode: box
+          unit_of_measurement: "R$"
+
+clear_station_price:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          integration: fuel_prices
+          domain: sensor
+          multiple: true
+    fuel:
+      required: false
+      selector:
+        select:
+          translation_key: station_fuel
+          options:
+            - gasolina_comum
+            - gasolina_aditivada
+            - etanol
+            - diesel_s10
+            - diesel
+            - gnv

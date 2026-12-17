@@ -8,6 +8,9 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -17,10 +20,19 @@ from .const import (
     CONF_CITY,
     CONF_FUELS,
     CONF_STATE,
+    CONF_STATIONS_FUEL,
+    CONF_STATIONS_MAX,
+    CONF_STATIONS_RADIUS,
     DEFAULT_CITY,
     DEFAULT_STATE,
+    DEFAULT_STATIONS_FUEL,
+    DEFAULT_STATIONS_MAX,
+    DEFAULT_STATIONS_RADIUS,
     DOMAIN,
     FUEL_TYPES,
+    MAX_STATIONS,
+    MAX_STATIONS_RADIUS,
+    STATION_FUELS,
 )
 from .coordinator import async_fetch_workbook, async_fuels_available
 from .parser import list_locations, normalize_text
@@ -57,6 +69,7 @@ class LocationFlowMixin:
     _content: bytes | None = None
     _state: str | None = None
     _city: str | None = None
+    _fuels: list[str] | None = None
 
     async def _async_load_locations(self) -> str | None:
         """Baixa a planilha uma vez e extrai as localidades.
@@ -94,6 +107,52 @@ class LocationFlowMixin:
         except Exception:  # noqa: BLE001 - não vale travar o fluxo por isto
             _LOGGER.debug("Não foi possível apurar os combustíveis do município")
             return list(FUEL_TYPES)
+
+    def _stations_schema(self, current: dict[str, Any]) -> vol.Schema:
+        """Raio (0 desliga), quantidade e combustível exibido no mapa."""
+        return vol.Schema(
+            {
+                vol.Required(
+                    CONF_STATIONS_RADIUS,
+                    default=current.get(CONF_STATIONS_RADIUS, DEFAULT_STATIONS_RADIUS),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=MAX_STATIONS_RADIUS,
+                        step=0.5,
+                        unit_of_measurement="km",
+                        mode=NumberSelectorMode.SLIDER,
+                    )
+                ),
+                vol.Required(
+                    CONF_STATIONS_MAX,
+                    default=current.get(CONF_STATIONS_MAX, DEFAULT_STATIONS_MAX),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=1, max=MAX_STATIONS, step=1, mode=NumberSelectorMode.BOX
+                    )
+                ),
+                vol.Required(
+                    CONF_STATIONS_FUEL,
+                    default=current.get(CONF_STATIONS_FUEL, DEFAULT_STATIONS_FUEL),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(STATION_FUELS),
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key="station_fuel",
+                    )
+                ),
+            }
+        )
+
+    @staticmethod
+    def _clean_stations(user_input: dict[str, Any]) -> dict[str, Any]:
+        """Normaliza os números que o seletor devolve como float."""
+        return {
+            CONF_STATIONS_RADIUS: float(user_input[CONF_STATIONS_RADIUS]),
+            CONF_STATIONS_MAX: int(user_input[CONF_STATIONS_MAX]),
+            CONF_STATIONS_FUEL: user_input[CONF_STATIONS_FUEL],
+        }
 
     def _fuels_schema(self, options: list[str], default: list[str]) -> vol.Schema:
         return vol.Schema(
@@ -165,15 +224,30 @@ class FuelPricesConfigFlow(LocationFlowMixin, ConfigFlow, domain=DOMAIN):
         assert self._state is not None and self._city is not None
 
         if user_input is not None:
-            return await self._async_create(
-                self._state, self._city, user_input[CONF_FUELS]
-            )
+            self._fuels = user_input[CONF_FUELS]
+            return await self.async_step_stations()
 
         disponiveis = await self._async_available_fuels()
         return self.async_show_form(
             step_id="fuels",
             data_schema=self._fuels_schema(disponiveis, disponiveis),
             description_placeholders={"city": self._city},
+        )
+
+    async def async_step_stations(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Postos próximos de casa no mapa (opcional)."""
+        assert self._state is not None and self._city is not None
+        if user_input is not None:
+            return await self._async_create(
+                self._state,
+                self._city,
+                self._fuels or list(FUEL_TYPES),
+                self._clean_stations(user_input),
+            )
+        return self.async_show_form(
+            step_id="stations", data_schema=self._stations_schema({})
         )
 
     async def _async_step_manual(
@@ -202,13 +276,22 @@ class FuelPricesConfigFlow(LocationFlowMixin, ConfigFlow, domain=DOMAIN):
         )
 
     async def _async_create(
-        self, state: str, city: str, fuels: list[str]
+        self,
+        state: str,
+        city: str,
+        fuels: list[str],
+        stations: dict[str, Any] | None = None,
     ) -> ConfigFlowResult:
         await self.async_set_unique_id(f"{state}_{city}")
         self._abort_if_unique_id_configured()
         return self.async_create_entry(
             title=f"{city.title()} ({state.title()})",
-            data={CONF_STATE: state, CONF_CITY: city, CONF_FUELS: fuels},
+            data={
+                CONF_STATE: state,
+                CONF_CITY: city,
+                CONF_FUELS: fuels,
+                **(stations or {}),
+            },
         )
 
     @staticmethod
@@ -278,13 +361,8 @@ class OptionsFlowHandler(LocationFlowMixin, OptionsFlow):
         assert self._state is not None and self._city is not None
 
         if user_input is not None:
-            return self.async_create_entry(
-                data={
-                    CONF_STATE: self._state,
-                    CONF_CITY: self._city,
-                    CONF_FUELS: user_input[CONF_FUELS],
-                }
-            )
+            self._fuels = user_input[CONF_FUELS]
+            return await self.async_step_stations()
 
         current = {**self.config_entry.data, **self.config_entry.options}
         disponiveis = await self._async_available_fuels()
@@ -294,6 +372,25 @@ class OptionsFlowHandler(LocationFlowMixin, OptionsFlow):
             step_id="fuels",
             data_schema=self._fuels_schema(disponiveis, default),
             description_placeholders={"city": self._city},
+        )
+
+    async def async_step_stations(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Postos próximos de casa no mapa (raio 0 desliga)."""
+        assert self._state is not None and self._city is not None
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            return self.async_create_entry(
+                data={
+                    CONF_STATE: self._state,
+                    CONF_CITY: self._city,
+                    CONF_FUELS: self._fuels or list(FUEL_TYPES),
+                    **self._clean_stations(user_input),
+                }
+            )
+        return self.async_show_form(
+            step_id="stations", data_schema=self._stations_schema(current)
         )
 
     async def _async_step_manual(
@@ -315,6 +412,15 @@ class OptionsFlowHandler(LocationFlowMixin, OptionsFlow):
                         CONF_STATE: state,
                         CONF_CITY: city,
                         CONF_FUELS: current.get(CONF_FUELS) or list(FUEL_TYPES),
+                        **{
+                            key: current[key]
+                            for key in (
+                                CONF_STATIONS_RADIUS,
+                                CONF_STATIONS_MAX,
+                                CONF_STATIONS_FUEL,
+                            )
+                            if key in current
+                        },
                     }
                 )
         elif error:

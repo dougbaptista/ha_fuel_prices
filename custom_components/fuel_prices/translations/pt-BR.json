@@ -22,6 +22,15 @@
         "data": {
           "fuels": "Combustíveis"
         }
+      },
+      "stations": {
+        "title": "Postos próximos",
+        "description": "Mostra os postos ao redor da casa (localização do Home Assistant) no mapa, com a distância de cada um. A lista vem do OpenStreetMap; os preços de cada posto você informa pelo cartão Postos ou pelo serviço fuel_prices.set_station_price. Deixe o raio em 0 para não criar os postos.",
+        "data": {
+          "stations_radius_km": "Raio de busca (0 desliga)",
+          "stations_max": "Quantidade máxima de postos",
+          "stations_main_fuel": "Combustível exibido no mapa"
+        }
       }
     },
     "error": {
@@ -55,11 +64,66 @@
         "data": {
           "fuels": "Combustíveis"
         }
+      },
+      "stations": {
+        "title": "Postos próximos",
+        "description": "Mostra os postos ao redor da casa (localização do Home Assistant) no mapa, com a distância de cada um. A lista vem do OpenStreetMap; os preços de cada posto você informa pelo cartão Postos ou pelo serviço fuel_prices.set_station_price. Deixe o raio em 0 para não criar os postos.",
+        "data": {
+          "stations_radius_km": "Raio de busca (0 desliga)",
+          "stations_max": "Quantidade máxima de postos",
+          "stations_main_fuel": "Combustível exibido no mapa"
+        }
       }
     },
     "error": {
       "invalid_location": "Estado e município não podem ficar em branco.",
       "cannot_connect": "Não foi possível acessar a ANP para carregar a lista de localidades. Digite o estado e o município manualmente."
+    }
+  },
+  "selector": {
+    "station_fuel": {
+      "options": {
+        "gasolina_comum": "Gasolina comum",
+        "gasolina_aditivada": "Gasolina aditivada",
+        "etanol": "Etanol",
+        "diesel_s10": "Diesel S10",
+        "diesel": "Diesel S500",
+        "gnv": "GNV"
+      }
+    }
+  },
+  "services": {
+    "set_station_price": {
+      "name": "Informar preço do posto",
+      "description": "Grava o preço de um combustível em um posto próximo.",
+      "fields": {
+        "entity_id": {
+          "name": "Postos",
+          "description": "Posto(s) que recebem o preço."
+        },
+        "fuel": {
+          "name": "Combustível",
+          "description": "Combustível do preço informado."
+        },
+        "price": {
+          "name": "Preço",
+          "description": "Preço por litro (ou por m³, no GNV)."
+        }
+      }
+    },
+    "clear_station_price": {
+      "name": "Apagar preço do posto",
+      "description": "Apaga o preço de um combustível (ou todos) de um posto.",
+      "fields": {
+        "entity_id": {
+          "name": "Postos",
+          "description": "Posto(s) a limpar."
+        },
+        "fuel": {
+          "name": "Combustível",
+          "description": "Deixe vazio para apagar todos."
+        }
+      }
     }
   }
 }

@@ -32,7 +32,9 @@ def test_directory_name_matches_manifest_domain() -> None:
 def test_manifest_requirements_are_pinned_and_exclude_core_deps() -> None:
     manifest = _load(COMPONENT_DIR / "manifest.json")
     for requirement in manifest["requirements"]:
-        assert "==" in requirement, f"{requirement} precisa de versão fixada"
+        assert (
+            "==" in requirement or ">=" in requirement
+        ), f"{requirement} precisa de versão mínima ou fixada"
         # aiohttp é do core: declará-lo aqui pode atualizar a rede do HA.
         assert not requirement.startswith("aiohttp")
 

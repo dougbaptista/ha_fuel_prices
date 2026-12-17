@@ -22,6 +22,15 @@
         "data": {
           "fuels": "Fuels"
         }
+      },
+      "stations": {
+        "title": "Nearby stations",
+        "description": "Shows the stations around your home (Home Assistant location) on the map, with the distance to each one. The list comes from OpenStreetMap; you enter each station's prices with the Postos card or the fuel_prices.set_station_price action. Leave the radius at 0 to skip the stations.",
+        "data": {
+          "stations_radius_km": "Search radius (0 turns it off)",
+          "stations_max": "Maximum number of stations",
+          "stations_main_fuel": "Fuel shown on the map"
+        }
       }
     },
     "error": {
@@ -55,11 +64,66 @@
         "data": {
           "fuels": "Fuels"
         }
+      },
+      "stations": {
+        "title": "Nearby stations",
+        "description": "Shows the stations around your home (Home Assistant location) on the map, with the distance to each one. The list comes from OpenStreetMap; you enter each station's prices with the Postos card or the fuel_prices.set_station_price action. Leave the radius at 0 to skip the stations.",
+        "data": {
+          "stations_radius_km": "Search radius (0 turns it off)",
+          "stations_max": "Maximum number of stations",
+          "stations_main_fuel": "Fuel shown on the map"
+        }
       }
     },
     "error": {
       "invalid_location": "State and municipality cannot be empty.",
       "cannot_connect": "Could not reach ANP to load the list of locations. Type the state and municipality manually."
+    }
+  },
+  "selector": {
+    "station_fuel": {
+      "options": {
+        "gasolina_comum": "Regular gasoline",
+        "gasolina_aditivada": "Premium gasoline",
+        "etanol": "Ethanol",
+        "diesel_s10": "Diesel S10",
+        "diesel": "Diesel S500",
+        "gnv": "CNG"
+      }
+    }
+  },
+  "services": {
+    "set_station_price": {
+      "name": "Set station price",
+      "description": "Stores the price of a fuel at a nearby station.",
+      "fields": {
+        "entity_id": {
+          "name": "Stations",
+          "description": "Station(s) that get the price."
+        },
+        "fuel": {
+          "name": "Fuel",
+          "description": "Fuel the price refers to."
+        },
+        "price": {
+          "name": "Price",
+          "description": "Price per litre (or per m³ for CNG)."
+        }
+      }
+    },
+    "clear_station_price": {
+      "name": "Clear station price",
+      "description": "Clears one fuel price (or all of them) from a station.",
+      "fields": {
+        "entity_id": {
+          "name": "Stations",
+          "description": "Station(s) to clear."
+        },
+        "fuel": {
+          "name": "Fuel",
+          "description": "Leave empty to clear all."
+        }
+      }
     }
   }
 }
