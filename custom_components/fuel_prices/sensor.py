@@ -27,7 +27,7 @@ from .const import (
 from .coordinator import FuelPriceCoordinator, selected_fuels
 from .parser import make_unique_id
 from .station_coordinator import StationCoordinator
-from .stations import brand_initials
+from .stations import brand_style
 
 
 async def async_setup_entry(
@@ -167,6 +167,10 @@ class FuelPriceSensor(CoordinatorEntity[FuelPriceCoordinator], SensorEntity):
             "period_end": price_info.get("period_end"),
             "last_successful_update": last.isoformat() if last else None,
             "stale": self._is_stale,
+            # Usados pelo postos-card para agrupar e escolher o que mostrar.
+            "fuel_prices_anp": True,
+            "fuel_type": self._fuel_type,
+            "price_type": self._price_type,
         }
 
 
@@ -237,6 +241,7 @@ class StationSensor(CoordinatorEntity[StationCoordinator], SensorEntity):
         address = station.get("address") or {}
         prices = station.get("prices") or {}
         main = prices.get(self._main_fuel)
+        initials, bg, fg = brand_style(station.get("brand"))
         return {
             STATION_MARKER_ATTR: True,
             "station_id": self.station_id,
@@ -252,7 +257,8 @@ class StationSensor(CoordinatorEntity[StationCoordinator], SensorEntity):
             "prices": {fuel: item["value"] for fuel, item in prices.items()},
             "prices_updated": {fuel: item["updated"] for fuel, item in prices.items()},
             # Sem preço, o marcador mostra a sigla da bandeira em vez de "–".
-            "map_label": (
-                _brl(main["value"]) if main else brand_initials(station.get("brand"))
-            ),
+            "map_label": _brl(main["value"]) if main else initials,
+            "brand_initials": initials,
+            "brand_color": f"#{bg}",
+            "brand_text_color": f"#{fg}",
         }

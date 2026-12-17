@@ -176,6 +176,23 @@ Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou de
 
 ## Changelog
 
+### v1.6.0
+
+- **Tocar no card destaca o posto no mapa da página e traça a rota** de onde
+  você está até ele (posição do aparelho; sem permissão, a de casa). O trajeto
+  vem do serviço público OSRM, que recebe só as duas coordenadas. Desligue com
+  `route: false`.
+- O botão do card agora é "Mostrar no Google Maps" (trajeto no aplicativo).
+- **Marcador do mapa com o círculo da bandeira** (as mesmas cores do card),
+  com o preço ou a sigla dentro; vale também para os marcadores que o mapa
+  agrupa em bolhas. Os atributos `brand_initials`, `brand_color` e
+  `brand_text_color` dos postos trazem a sigla e as cores.
+- **Criar zona:** posto fora de qualquer zona ganha o botão que cria a zona do
+  HA no local (só administrador); dentro de uma zona mostra o nome dela.
+- **Resumo da cidade em acordeão** abaixo dos postos (`resumo:`), com o mínimo,
+  a média e o máximo da ANP de cada combustível que você escolher.
+- Editor visual do cartão.
+
 ### v1.5.1
 
 - **Ver no mapa.** Cada card do `postos-card` ganhou um botão que leva o mapa

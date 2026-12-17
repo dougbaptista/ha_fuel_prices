@@ -70,27 +70,35 @@ def normalize_brand(raw: str | None) -> str | None:
     return brand
 
 
-# Sigla curta da bandeira, a mesma do círculo no postos-card.
-BRAND_INITIALS = {
-    "shell": "S",
-    "raizen": "S",
-    "raízen": "S",
-    "ipiranga": "I",
-    "petrobras": "BR",
-    "ale": "ALE",
-    "texaco": "T",
+# Sigla e cores (fundo, texto) do círculo de cada bandeira. É a fonte única do
+# círculo do postos-card e do marcador do mapa.
+BRAND_STYLES = {
+    "shell": ("S", "ffd500", "dd1d21"),
+    "raizen": ("S", "ffd500", "dd1d21"),
+    "raízen": ("S", "ffd500", "dd1d21"),
+    "ipiranga": ("I", "003b8e", "ffd200"),
+    "petrobras": ("BR", "008542", "ffd200"),
+    "ale": ("ALE", "0055a5", "ffffff"),
+    "texaco": ("T", "e30613", "ffffff"),
 }
+UNBRANDED_STYLE = ("BB", "e2e8f0", "334155")  # bandeira branca
+OTHER_BRAND_COLORS = ("475569", "ffffff")
+
+
+def brand_style(brand: str | None) -> tuple[str, str, str]:
+    """(sigla, cor do fundo, cor do texto) da bandeira, sem o "#"."""
+    name = (brand or "").strip().lower()
+    if not name:
+        return UNBRANDED_STYLE
+    for key, style in BRAND_STYLES.items():
+        if name == key or name.startswith(key + " "):
+            return style
+    return (name[:2].upper(), *OTHER_BRAND_COLORS)
 
 
 def brand_initials(brand: str | None) -> str:
-    """Sigla para o marcador do mapa quando o posto ainda não tem preço."""
-    name = (brand or "").strip().lower()
-    if not name:
-        return "BB"  # bandeira branca
-    for key, initials in BRAND_INITIALS.items():
-        if name == key or name.startswith(key + " "):
-            return initials
-    return name[:2].upper()
+    """Sigla da bandeira (marcador do mapa quando o posto não tem preço)."""
+    return brand_style(brand)[0]
 
 
 def station_name(tags: dict[str, str]) -> str:

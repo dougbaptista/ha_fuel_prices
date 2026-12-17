@@ -13,6 +13,7 @@ from custom_components.fuel_prices.const import DOMAIN, STATION_FUELS
 from custom_components.fuel_prices.stations import (
     address_from_nominatim,
     brand_initials,
+    brand_style,
     build_overpass_query,
     haversine_km,
     merge_address,
@@ -273,8 +274,18 @@ def test_map_label_falls_back_to_brand_initials() -> None:
     assert brand_initials("Rede Furnas") == "RE"
 
 
-def test_card_has_show_on_map_button() -> None:
+def test_brand_style_is_shared_by_map_and_card() -> None:
+    assert brand_style("Ipiranga") == ("I", "003b8e", "ffd200")
+    assert brand_style(None) == ("BB", "e2e8f0", "334155")
+    assert brand_style("Rede Furnas")[0] == "RE"
+
+
+def test_card_features() -> None:
     card = (COMPONENT_DIR / "www" / "postos-card.js").read_text(encoding="utf-8")
-    assert 'class="vermapa"' in card
+    assert 'title="Mostrar no Google Maps"' in card
     assert "leafletMap" in card  # HA antigo (Leaflet)
     assert "setView" in card  # HA 2026.12+ (MapLibre)
+    assert "zone/create" in card  # botão Criar zona
+    assert "resumo" in card and "ac-cab" in card  # acordeão
+    assert "postos-card-editor" in card
+    assert "alert(" not in card and "confirm(" not in card

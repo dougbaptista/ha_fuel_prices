@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "fuel_prices"
-VERSION: Final = "1.5.1"
+VERSION: Final = "1.6.0"
 PLATFORMS: Final = ["sensor"]
 
 CONF_STATE: Final = "state"

@@ -84,6 +84,7 @@ async def _async_register_card(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(CARD_URL, str(CARD_FILE), False)]
         )
+
         # A marca do arquivo entra no endereço: mudou o cartão, o navegador
         # baixa de novo em vez de usar a cópia antiga do cache.
         mtime = await hass.async_add_executor_job(_card_mtime)
