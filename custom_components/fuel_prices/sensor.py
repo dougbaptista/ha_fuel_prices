@@ -262,6 +262,8 @@ class StationSensor(CoordinatorEntity[StationCoordinator], SensorEntity):
             "anp_cnpj": (station.get("anp") or {}).get("cnpj"),
             "anp_label": (station.get("anp") or {}).get("label"),
             "anp_automatic": (station.get("anp") or {}).get("automatic"),
+            "anp_match": (station.get("anp") or {}).get("match"),
+            "anp_manual": (station.get("anp") or {}).get("manual"),
             # Sem preço, o marcador mostra a sigla da bandeira em vez de "–".
             "map_label": _brl(main["value"]) if main else initials,
             "brand_initials": initials,

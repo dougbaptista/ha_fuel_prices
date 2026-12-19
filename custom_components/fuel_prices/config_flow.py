@@ -21,15 +21,18 @@ from .const import (
     CONF_FUELS,
     CONF_STATE,
     CONF_STATIONS_FUEL,
+    CONF_STATIONS_MATCH,
     CONF_STATIONS_MAX,
     CONF_STATIONS_RADIUS,
     DEFAULT_CITY,
     DEFAULT_STATE,
     DEFAULT_STATIONS_FUEL,
+    DEFAULT_STATIONS_MATCH,
     DEFAULT_STATIONS_MAX,
     DEFAULT_STATIONS_RADIUS,
     DOMAIN,
     FUEL_TYPES,
+    MATCH_MODES,
     MAX_STATIONS,
     MAX_STATIONS_RADIUS,
     STATION_FUELS,
@@ -142,6 +145,16 @@ class LocationFlowMixin:
                         translation_key="station_fuel",
                     )
                 ),
+                vol.Required(
+                    CONF_STATIONS_MATCH,
+                    default=current.get(CONF_STATIONS_MATCH, DEFAULT_STATIONS_MATCH),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(MATCH_MODES),
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key="station_match",
+                    )
+                ),
             }
         )
 
@@ -152,6 +165,9 @@ class LocationFlowMixin:
             CONF_STATIONS_RADIUS: float(user_input[CONF_STATIONS_RADIUS]),
             CONF_STATIONS_MAX: int(user_input[CONF_STATIONS_MAX]),
             CONF_STATIONS_FUEL: user_input[CONF_STATIONS_FUEL],
+            CONF_STATIONS_MATCH: user_input.get(
+                CONF_STATIONS_MATCH, DEFAULT_STATIONS_MATCH
+            ),
         }
 
     def _fuels_schema(self, options: list[str], default: list[str]) -> vol.Schema:
@@ -418,6 +434,7 @@ class OptionsFlowHandler(LocationFlowMixin, OptionsFlow):
                                 CONF_STATIONS_RADIUS,
                                 CONF_STATIONS_MAX,
                                 CONF_STATIONS_FUEL,
+                                CONF_STATIONS_MATCH,
                             )
                             if key in current
                         },

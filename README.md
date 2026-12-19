@@ -176,6 +176,13 @@ Contribuições são bem-vindas! Se você tiver sugestões, encontrar bugs ou de
 
 ## Changelog
 
+### v1.9.0
+
+- **Como cruzar com a ANP** (Configurar › Como cruzar com a ANP): *nome, rua e número* (mais seguro), *nome e rua* (ignora o número) ou *só o nome*.
+- **Selo de cruzamento** em cada posto: 100% quando nome, rua, número e bairro batem, e cai a cada divergência (verde, amarelo, vermelho). `ANP –` = sem ligação. Novo atributo `anp_match` (0 a 100) e `anp_manual`.
+- **Filtro Cruzamento ANP** no cabeçalho: Todos, Incertos (abaixo de 100%) ou Sem ligação (lista e marcadores).
+- Na janela do posto, **Confirmar este cruzamento** fixa a ligação automática. Escolhas manuais ficam gravadas e permanecem depois de recarregar ou reinstalar a integração.
+
 ### v1.8.0
 
 - **Só com preço**: chave no título do mapa (ou no cabeçalho do cartão) que esconde os postos sem preço, na lista e nos marcadores.

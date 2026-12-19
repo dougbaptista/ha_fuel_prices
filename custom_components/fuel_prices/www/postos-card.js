@@ -142,6 +142,7 @@ class PostosCard extends HTMLElement {
     this._sort = this._config.sort;
     this._precoNoMapa = PostosCard._lerLS("postos-card:preco-mapa", "1") !== "0";
     this._soComPreco = PostosCard._lerLS("postos-card:so-preco", "0") === "1";
+    this._filtroAnp = ["todos", "incertos", "sem"].includes(PostosCard._lerLS("postos-card:anp-filtro", "todos")) ? PostosCard._lerLS("postos-card:anp-filtro", "todos") : "todos";
     this._origemModo = PostosCard._lerLS("postos-card:origem", "aqui") === "casa" ? "casa" : "aqui";
     this._assinatura = null;
     if (!this.shadowRoot) this._montar();
@@ -205,6 +206,32 @@ class PostosCard extends HTMLElement {
     return this._config.fuels.some((f) => p.precos[f] != null);
   }
 
+  // Filtro do selo de cruzamento com a ANP: todos, incertos (< 100 %) ou sem ligação.
+  _passaAnp(p) {
+    if (this._filtroAnp === "sem") return !p.anpCnpj;
+    if (this._filtroAnp === "incertos") return !p.anpCnpj || (p.anpMatch ?? 0) < 100;
+    return true;
+  }
+
+  // Selo do cruzamento: 100 % = nome, rua, número e bairro batem; cai a cada divergência.
+  _seloAnp(p) {
+    if (!p.anpCnpj) {
+      return `<button class="selo selo-sem" data-id="${esc(p.id)}" title="Sem ligação com a ANP. Toque para escolher o posto da pesquisa.">ANP –</button>`;
+    }
+    const m = p.anpMatch == null ? 0 : p.anpMatch;
+    const nivel = m >= 100 ? "ok" : m >= 70 ? "medio" : "baixo";
+    const origem = p.anpManual ? "ajustado por você" : "ligado sozinho";
+    const lapis = p.anpManual ? " ✎" : "";
+    return `<button class="selo selo-${nivel}" data-id="${esc(p.id)}" title="Cruzamento com a ANP: ${m}% (${origem}). Toque para conferir ou corrigir.">${m}%${lapis}</button>`;
+  }
+
+  _definirFiltroAnp(valor) {
+    this._filtroAnp = valor;
+    PostosCard._gravarLS("postos-card:anp-filtro", valor);
+    this._render();
+    this._estilizarMarcadores();
+  }
+
   _definirFiltro(ligado) {
     this._soComPreco = ligado;
     PostosCard._gravarLS("postos-card:so-preco", ligado ? "1" : "0");
@@ -246,6 +273,8 @@ class PostosCard extends HTMLElement {
           fontes: a.prices_source || {},
           anpCnpj: a.anp_cnpj || "",
           anpAuto: a.anp_automatic === true,
+          anpMatch: a.anp_match == null ? null : Number(a.anp_match),
+          anpManual: a.anp_manual === true,
           rotuloMapa: a.map_label,
         };
       });
@@ -292,6 +321,14 @@ class PostosCard extends HTMLElement {
             <input type="checkbox" class="chave-input filtro-input" role="switch" />
             <span class="chave-trilho"><span class="chave-bolinha"></span></span>
           </label>
+          <label class="chave chave-anp" title="Filtrar pelo cruzamento com a pesquisa da ANP">
+            <span>Cruzamento ANP</span>
+            <select class="filtro-anp" aria-label="Filtrar pelo cruzamento com a ANP">
+              <option value="todos">Todos</option>
+              <option value="incertos">Incertos (abaixo de 100%)</option>
+              <option value="sem">Sem ligação</option>
+            </select>
+          </label>
           <label class="chave" title="Mostrar o preço nos marcadores do mapa">
             <span>Preço no mapa</span>
             <input type="checkbox" class="chave-input preco-input" role="switch" />
@@ -320,6 +357,7 @@ class PostosCard extends HTMLElement {
             <div class="j-anp-tit">Preço automático da ANP</div>
             <select class="j-anp-sel" aria-label="Posto da pesquisa da ANP"></select>
             <div class="j-anp-dica"></div>
+            <button type="button" class="j-anp-fixar" hidden>Confirmar este cruzamento</button>
           </div>
           <div class="j-botoes">
             <button class="j-apagar">Apagar</button>
@@ -350,6 +388,7 @@ class PostosCard extends HTMLElement {
       this._estilizarMarcadores();
     });
     root.querySelector(".filtro-input").addEventListener("change", (ev) => this._definirFiltro(ev.target.checked));
+    root.querySelector(".filtro-anp").addEventListener("change", (ev) => this._definirFiltroAnp(ev.target.value));
 
     root.querySelector(".ordem").addEventListener("click", (ev) => {
       const b = ev.target.closest("button[data-sort]");
@@ -364,6 +403,8 @@ class PostosCard extends HTMLElement {
       if (ev.target.closest("a")) return; // botão do Google Maps: o navegador abre
       const zona = ev.target.closest(".zona-criar");
       if (zona) return this._abrirZona(zona.dataset.id);
+      const selo = ev.target.closest(".selo");
+      if (selo) return this._abrir(selo.dataset.id, this._config.fuels[0]);
       const logo = ev.target.closest(".logo");
       if (logo) return this._maisInfo(logo.dataset.id);
       const posto = ev.target.closest(".posto");
@@ -405,6 +446,7 @@ class PostosCard extends HTMLElement {
       if (b) this._escolherFuel(b.dataset.fuel);
     });
     root.querySelector(".j-anp-sel").addEventListener("change", (ev) => this._ligarAnp(ev.target.value));
+    root.querySelector(".j-anp-fixar").addEventListener("click", () => this._edit && this._ligarAnp(this._edit.anpCnpj));
     root.querySelector(".j-preco").addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") this._salvar();
       if (ev.key === "Escape") this._fechar();
@@ -430,6 +472,7 @@ class PostosCard extends HTMLElement {
     root.querySelectorAll(".ordem button").forEach((b) => b.classList.toggle("ativo", b.dataset.sort === this._sort));
     root.querySelector(".preco-input").checked = this._precoNoMapa;
     root.querySelector(".filtro-input").checked = this._soComPreco;
+    root.querySelector(".filtro-anp").value = this._filtroAnp;
     this.classList.toggle("so-resumo", this._config.somente_resumo);
     if (this._config.somente_resumo) {
       if (this._hass) this._renderResumo();
@@ -441,6 +484,7 @@ class PostosCard extends HTMLElement {
     let todos = this._ordenados();
     const total = todos.length;
     if (this._soComPreco) todos = todos.filter((p) => this._temPreco(p));
+    if (this._filtroAnp !== "todos") todos = todos.filter((p) => this._passaAnp(p));
     if (!todos.length) {
       lista.innerHTML = total
         ? `<div class="vazio">Nenhum posto tem preço ainda. Toque num "+ preço" para informar, ou desligue "Só com preço".</div>`
@@ -502,6 +546,7 @@ class PostosCard extends HTMLElement {
             <div class="bairro">${esc(p.bairro)}</div>
             <div class="nome">${esc(p.nome)}</div>
           </div>
+          ${this._seloAnp(p)}
           <a class="gmaps" href="${rota}" target="_blank" rel="noopener" title="Mostrar no Google Maps" aria-label="Mostrar no Google Maps">
             <ha-icon icon="mdi:google-maps"></ha-icon>
           </a>
@@ -865,7 +910,7 @@ class PostosCard extends HTMLElement {
         for (const p of postos) {
           const el = marcadores.get(p.id);
           if (!el) continue;
-          const oculto = this._soComPreco && !this._temPreco(p);
+          const oculto = (this._soComPreco && !this._temPreco(p)) || !this._passaAnp(p);
           if (el.hidden !== oculto) el.hidden = oculto;
           if (el.style.display !== (oculto ? "none" : "")) el.style.display = oculto ? "none" : "";
           // Texto do marcador: o preço (rótulo que a integração calcula) ou a sigla.
@@ -988,10 +1033,13 @@ class PostosCard extends HTMLElement {
         })
         .join("");
     sel.value = p.anpCnpj || "";
+    const fixar = root.querySelector(".j-anp-fixar");
+    fixar.hidden = !(p.anpCnpj && !p.anpManual);
+    if (this._edit) this._edit.anpCnpj = p.anpCnpj;
     dica.textContent = p.anpCnpj
       ? p.anpAuto
-        ? "Ligado sozinho pelo endereço e nome. Se estiver errado, escolha outro."
-        : "Ligado por você. A pesquisa da ANP atualiza toda semana."
+        ? `Ligado sozinho (cruzamento ${p.anpMatch ?? "?"}%). Se estiver certo, toque em Confirmar para fixar; se estiver errado, escolha outro.`
+        : `Ligado por você (cruzamento ${p.anpMatch ?? "?"}%). Esta escolha fica gravada, mesmo se a integração for recarregada.`
       : "Este posto ainda não está ligado a um posto pesquisado pela ANP.";
   }
 
@@ -1001,7 +1049,8 @@ class PostosCard extends HTMLElement {
     try {
       if (cnpj) await this._hass.callService("fuel_prices", "link_anp_station", { entity_id: this._edit.id, cnpj });
       else await this._hass.callService("fuel_prices", "unlink_anp_station", { entity_id: this._edit.id });
-      dica.textContent = cnpj ? "Ligado. Os preços da ANP aparecem no card." : "Desligado da ANP.";
+      dica.textContent = cnpj ? "Ligado e gravado. Os preços da ANP aparecem no card." : "Desligado da ANP.";
+      this.shadowRoot.querySelector(".j-anp-fixar").hidden = true;
     } catch (err) {
       dica.textContent = err?.message || "Não foi possível ligar este posto.";
     }
@@ -1122,6 +1171,12 @@ PostosCard.estilo = `
   }
   .gmaps:hover { color: var(--primary-color); border-color: var(--primary-color); }
   .gmaps ha-icon { --mdc-icon-size: 17px; }
+  .selo { flex: none; border: 1px solid transparent; border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+  .selo-ok { background: rgba(46,204,113,.16); color: #2ecc71; border-color: rgba(46,204,113,.5); }
+  .selo-medio { background: rgba(255,193,7,.16); color: #ffc107; border-color: rgba(255,193,7,.5); }
+  .selo-baixo { background: rgba(244,67,54,.16); color: #ff6b5e; border-color: rgba(244,67,54,.5); }
+  .selo-sem { background: transparent; color: var(--secondary-text-color); border-color: var(--divider-color, rgba(255,255,255,.2)); }
+  .filtro-anp { background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); border: 1px solid var(--divider-color, rgba(255,255,255,.2)); border-radius: 8px; padding: 3px 6px; font-size: 12px; }
   .dist { flex: none; display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; }
   .dist ha-icon { --mdc-icon-size: 15px; color: #34d399; }
   .fita {
@@ -1219,6 +1274,7 @@ PostosCard.estilo = `
     color: var(--primary-text-color); background: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color, #1c1c1c));
     border: 1px solid color-mix(in srgb, var(--primary-text-color) 14%, transparent);
   }
+  .j-anp-fixar { margin-top: 8px; background: transparent; color: var(--primary-color, #03a9f4); border: 1px solid var(--primary-color, #03a9f4); border-radius: 8px; padding: 5px 12px; font-size: 12px; cursor: pointer; }
   .j-anp-dica { font-size: 11.5px; color: var(--secondary-text-color); margin-top: 6px; min-height: 14px; }
   .j-botoes { display: flex; gap: 8px; margin-top: 8px; }
   .j-botoes span { flex: 1; }

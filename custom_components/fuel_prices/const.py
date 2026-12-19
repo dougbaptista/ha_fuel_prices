@@ -6,7 +6,7 @@ from datetime import timedelta
 from typing import Final
 
 DOMAIN: Final = "fuel_prices"
-VERSION: Final = "1.8.0"
+VERSION: Final = "1.9.0"
 PLATFORMS: Final = ["sensor"]
 
 CONF_STATE: Final = "state"
@@ -91,6 +91,14 @@ DEFAULT_PRECISION: Final = 2
 CONF_STATIONS_RADIUS: Final = "stations_radius_km"
 CONF_STATIONS_MAX: Final = "stations_max"
 CONF_STATIONS_FUEL: Final = "stations_main_fuel"
+CONF_STATIONS_MATCH: Final = "stations_match"
+
+# Como cruzar o posto do mapa com o da pesquisa da ANP.
+MATCH_STRICT: Final = "strict"  # nome + rua + número
+MATCH_NO_NUMBER: Final = "no_number"  # nome + rua (ignora o número)
+MATCH_NAME_ONLY: Final = "name_only"  # só o nome
+MATCH_MODES: Final = (MATCH_STRICT, MATCH_NO_NUMBER, MATCH_NAME_ONLY)
+DEFAULT_STATIONS_MATCH: Final = MATCH_STRICT
 
 # 0 desliga o recurso: quem só quer a média da cidade não ganha entidades novas.
 DEFAULT_STATIONS_RADIUS: Final = 0

@@ -161,3 +161,39 @@ def test_card_and_services_know_the_anp_link() -> None:
     assert "link_anp_station" in card and "unlink_anp_station" in card
     services = (root / "services.yaml").read_text(encoding="utf-8")
     assert "link_anp_station:" in services and "unlink_anp_station:" in services
+
+
+def test_match_percent_and_modes():
+    from custom_components.fuel_prices.const import MATCH_NAME_ONLY, MATCH_NO_NUMBER
+    from custom_components.fuel_prices.stations_anp import auto_links, match_percent
+
+    anp = {
+        "111": {
+            "name": "POSTO SOL LTDA",
+            "street": "RUA DAS FLORES",
+            "number": "100",
+            "district": "CENTRO",
+            "brand": "SOL",
+            "prices": {},
+        },
+    }
+    base = {
+        "id": "a",
+        "name": "Posto Sol",
+        "brand": "Sol",
+        "address": {"street": "Rua das Flores, 100", "district": "Centro"},
+    }
+    assert match_percent(anp["111"], base) == 100
+    sem_numero = {
+        **base,
+        "address": {"street": "Rua das Flores, 999", "district": "Centro"},
+    }
+    assert 60 <= match_percent(anp["111"], sem_numero) < 100
+    assert auto_links(anp, [sem_numero]) == {}
+    assert auto_links(anp, [sem_numero], mode=MATCH_NO_NUMBER) == {"a": "111"}
+    outra_rua = {
+        **base,
+        "address": {"street": "Avenida Brasil, 5", "district": "Centro"},
+    }
+    assert auto_links(anp, [outra_rua], mode=MATCH_NO_NUMBER) == {}
+    assert auto_links(anp, [outra_rua], mode=MATCH_NAME_ONLY) == {"a": "111"}

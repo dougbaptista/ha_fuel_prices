@@ -21,15 +21,18 @@ from .const import (
     CONF_CITY,
     CONF_STATE,
     CONF_STATIONS_FUEL,
+    CONF_STATIONS_MATCH,
     CONF_STATIONS_MAX,
     CONF_STATIONS_RADIUS,
     DEFAULT_CITY,
     DEFAULT_STATE,
     DEFAULT_STATIONS_FUEL,
+    DEFAULT_STATIONS_MATCH,
     DEFAULT_STATIONS_MAX,
     DEFAULT_STATIONS_RADIUS,
     DOMAIN,
     HTTP_USER_AGENT,
+    MATCH_MODES,
     NOMINATIM_DELAY,
     NOMINATIM_MAX_PER_UPDATE,
     NOMINATIM_REVERSE_URL,
@@ -55,6 +58,7 @@ from .stations_anp import (
     anp_label,
     auto_links,
     format_cnpj,
+    match_percent,
     merge_anp,
     parse_anp_lines,
     state_abbr,
@@ -121,6 +125,11 @@ class StationCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
     def main_fuel(self) -> str:
         fuel = entry_config(self.entry).get(CONF_STATIONS_FUEL, DEFAULT_STATIONS_FUEL)
         return fuel if fuel in STATION_FUELS else DEFAULT_STATIONS_FUEL
+
+    @property
+    def match_mode(self) -> str:
+        mode = entry_config(self.entry).get(CONF_STATIONS_MATCH, DEFAULT_STATIONS_MATCH)
+        return mode if mode in MATCH_MODES else DEFAULT_STATIONS_MATCH
 
     @property
     def home(self) -> tuple[float, float]:
@@ -201,7 +210,7 @@ class StationCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                 }
             )
 
-        links = auto_links(self._anp, result, self._links)
+        links = auto_links(self._anp, result, self._links, self.match_mode)
         automatic = set(links)
         links.update({sid: cnpj for sid, cnpj in self._links.items() if cnpj})
         for item in result:
@@ -217,6 +226,10 @@ class StationCoordinator(DataUpdateCoordinator[list[dict[str, Any]]]):
                     "name": anp["name"],
                     "label": anp_label(anp),
                     "automatic": sid in automatic and sid not in self._links,
+                    # Selo do cruzamento (0 a 100). Escolha do usuário fica
+                    # gravada em _links e sobrevive a recarregar a integração.
+                    "match": match_percent(anp, item),
+                    "manual": bool(self._links.get(sid)),
                 }
         result.sort(key=lambda item: (item["distance_km"], item["id"]))
         return result

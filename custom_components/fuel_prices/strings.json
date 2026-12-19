@@ -29,7 +29,8 @@
         "data": {
           "stations_radius_km": "Search radius (0 turns it off)",
           "stations_max": "Maximum number of stations",
-          "stations_main_fuel": "Fuel shown on the map"
+          "stations_main_fuel": "Fuel shown on the map",
+          "stations_match": "How to match with ANP"
         }
       }
     },
@@ -71,7 +72,8 @@
         "data": {
           "stations_radius_km": "Search radius (0 turns it off)",
           "stations_max": "Maximum number of stations",
-          "stations_main_fuel": "Fuel shown on the map"
+          "stations_main_fuel": "Fuel shown on the map",
+          "stations_match": "How to match with ANP"
         }
       }
     },
@@ -89,6 +91,13 @@
         "diesel_s10": "Diesel S10",
         "diesel": "Diesel S500",
         "gnv": "CNG"
+      }
+    },
+    "station_match": {
+      "options": {
+        "strict": "Name, street and number (safest)",
+        "no_number": "Name and street (ignore number)",
+        "name_only": "Name only (least safe)"
       }
     }
   },
@@ -115,15 +124,24 @@
       "name": "Link station to ANP price",
       "description": "Makes the station receive the price ANP surveyed there (updated weekly).",
       "fields": {
-        "entity_id": { "name": "Station", "description": "Station on the map." },
-        "cnpj": { "name": "ANP station CNPJ", "description": "Pick it in the stations card or enter the CNPJ from the ANP survey." }
+        "entity_id": {
+          "name": "Station",
+          "description": "Station on the map."
+        },
+        "cnpj": {
+          "name": "ANP station CNPJ",
+          "description": "Pick it in the stations card or enter the CNPJ from the ANP survey."
+        }
       }
     },
     "unlink_anp_station": {
       "name": "Unlink station from ANP price",
       "description": "The station stops receiving the ANP price and only uses prices entered by hand.",
       "fields": {
-        "entity_id": { "name": "Stations", "description": "Station(s) to unlink." }
+        "entity_id": {
+          "name": "Stations",
+          "description": "Station(s) to unlink."
+        }
       }
     },
     "clear_station_price": {

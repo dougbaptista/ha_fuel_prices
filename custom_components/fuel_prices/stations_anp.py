@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from datetime import date
 from typing import Any
 
+from .const import MATCH_NAME_ONLY, MATCH_NO_NUMBER, MATCH_STRICT
 from .parser import normalize_text
 
 # Produto da ANP -> combustível do cartão.
@@ -70,6 +71,12 @@ _STREET_TYPES = frozenset(
 # Pontuação mínima para ligar sozinho; abaixo disso o usuário escolhe.
 AUTO_LINK_MIN_SCORE = 6.0
 AUTO_LINK_MIN_MARGIN = 2.0
+# Nome (3 por palavra em comum) + rua (2) basta sem o número; só o nome, uma palavra.
+_MIN_SCORE = {
+    MATCH_STRICT: AUTO_LINK_MIN_SCORE,
+    MATCH_NO_NUMBER: 5.0,
+    MATCH_NAME_ONLY: 3.0,
+}
 
 
 def state_abbr(state_name: str | None) -> str | None:
@@ -200,7 +207,35 @@ def _street_number(text: str) -> str | None:
     return match.group(1) if match else None
 
 
-def match_score(anp: dict[str, Any], station: dict[str, Any]) -> float:
+def match_percent(anp: dict[str, Any], station: dict[str, Any]) -> int:
+    """Selo do cruzamento: 100 = tudo bate; cai a cada divergência."""
+    address = station.get("address") or {}
+    street = str(address.get("street") or "")
+    anp_names = _tokens(str(anp.get("name") or ""))
+    osm_names = _tokens(f"{station.get('name') or ''} {station.get('brand') or ''}")
+    if anp_names and osm_names:
+        name_part = len(anp_names & osm_names) / min(len(anp_names), len(osm_names))
+    else:
+        name_part = 0.0
+    anp_street = _street_key(str(anp.get("street") or ""))
+    osm_street = _street_key(street)
+    street_ok = bool(osm_street and osm_street == anp_street)
+    number_ok = (
+        street_ok and _street_number(street) == str(anp.get("number") or "").strip()
+    )
+    district = normalize_text(str(address.get("district") or ""))
+    district_ok = bool(
+        district and district == normalize_text(str(anp.get("district") or ""))
+    )
+    total = (
+        40 * min(name_part, 1.0) + 30 * street_ok + 20 * number_ok + 10 * district_ok
+    )
+    return int(round(total))
+
+
+def match_score(
+    anp: dict[str, Any], station: dict[str, Any], mode: str = MATCH_STRICT
+) -> float:
     """Quanto o posto da ANP parece ser este posto do mapa (0 = nada)."""
     address = station.get("address") or {}
     street = str(address.get("street") or "")
@@ -215,9 +250,13 @@ def match_score(anp: dict[str, Any], station: dict[str, Any]) -> float:
     same_street = bool(_street_key(street) and _street_key(street) == anp_street)
     if same_street:
         score += 2.0
-        if _street_number(street) == str(anp.get("number") or "").strip():
-            score += 4.0
-    elif _street_key(street) and anp_street:
+        if mode == MATCH_STRICT:
+            if _street_number(street) == str(anp.get("number") or "").strip():
+                score += 4.0
+            elif _street_number(street) and str(anp.get("number") or "").strip():
+                # Modo estrito: número diferente na mesma rua não passa.
+                score -= 3.0
+    elif _street_key(street) and anp_street and mode != MATCH_NAME_ONLY:
         # Redes têm várias filiais com o mesmo nome: se a rua é outra, é outro
         # posto (a rua do mapa vem das coordenadas e é confiável).
         score -= 4.0
@@ -242,6 +281,7 @@ def auto_links(
     anp: dict[str, dict[str, Any]],
     stations: list[dict[str, Any]],
     fixed: dict[str, str | None] | None = None,
+    mode: str = MATCH_STRICT,
 ) -> dict[str, str]:
     """Liga sozinho só os pares em que há certeza; um CNPJ por posto.
 
@@ -257,13 +297,13 @@ def auto_links(
             continue
         scored = sorted(
             (
-                (match_score(item, station), cnpj)
+                (match_score(item, station, mode), cnpj)
                 for cnpj, item in anp.items()
                 if cnpj not in taken
             ),
             reverse=True,
         )
-        if not scored or scored[0][0] < AUTO_LINK_MIN_SCORE:
+        if not scored or scored[0][0] < _MIN_SCORE[mode]:
             continue
         runner_up = scored[1][0] if len(scored) > 1 else 0.0
         if scored[0][0] - runner_up < AUTO_LINK_MIN_MARGIN:

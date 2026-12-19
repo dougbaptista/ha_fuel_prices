@@ -29,7 +29,8 @@
         "data": {
           "stations_radius_km": "Raio de busca (0 desliga)",
           "stations_max": "Quantidade máxima de postos",
-          "stations_main_fuel": "Combustível exibido no mapa"
+          "stations_main_fuel": "Combustível exibido no mapa",
+          "stations_match": "Como cruzar com a ANP"
         }
       }
     },
@@ -71,7 +72,8 @@
         "data": {
           "stations_radius_km": "Raio de busca (0 desliga)",
           "stations_max": "Quantidade máxima de postos",
-          "stations_main_fuel": "Combustível exibido no mapa"
+          "stations_main_fuel": "Combustível exibido no mapa",
+          "stations_match": "Como cruzar com a ANP"
         }
       }
     },
@@ -89,6 +91,13 @@
         "diesel_s10": "Diesel S10",
         "diesel": "Diesel S500",
         "gnv": "GNV"
+      }
+    },
+    "station_match": {
+      "options": {
+        "strict": "Nome, rua e número (mais seguro)",
+        "no_number": "Nome e rua (ignora o número)",
+        "name_only": "Só o nome (menos seguro)"
       }
     }
   },
@@ -115,15 +124,24 @@
       "name": "Ligar posto ao preço da ANP",
       "description": "Faz o posto receber automaticamente o preço que a ANP pesquisou nele (atualizado toda semana).",
       "fields": {
-        "entity_id": { "name": "Posto", "description": "Posto do mapa." },
-        "cnpj": { "name": "CNPJ do posto na ANP", "description": "Escolha pelo cartão de postos ou informe o CNPJ da pesquisa da ANP." }
+        "entity_id": {
+          "name": "Posto",
+          "description": "Posto do mapa."
+        },
+        "cnpj": {
+          "name": "CNPJ do posto na ANP",
+          "description": "Escolha pelo cartão de postos ou informe o CNPJ da pesquisa da ANP."
+        }
       }
     },
     "unlink_anp_station": {
       "name": "Desligar posto do preço da ANP",
       "description": "O posto deixa de receber o preço da ANP e só usa os preços informados à mão.",
       "fields": {
-        "entity_id": { "name": "Postos", "description": "Posto(s) a desligar." }
+        "entity_id": {
+          "name": "Postos",
+          "description": "Posto(s) a desligar."
+        }
       }
     },
     "clear_station_price": {
