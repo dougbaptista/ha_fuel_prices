@@ -427,3 +427,9 @@ custom_components/fuel_prices/
 ├── stations.py       # lógica pura dos postos: consulta, distância, validação
 └── www/postos-card.js      # cartão custom:postos-card
 ```
+
+## Créditos e licença
+
+Criado por [Douglas Baptista](https://dougsmarthome.com.br) (Doug Smart Home).
+Licença [Apache 2.0](LICENSE). Se fizer fork ou redistribuir, mantenha o arquivo
+[NOTICE](NOTICE) e indique que o projeto se baseia neste, com link para o original.
